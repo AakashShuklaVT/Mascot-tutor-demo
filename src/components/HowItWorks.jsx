@@ -40,7 +40,7 @@ export default function HowItWorks({ state, open }) {
           {!brain.ready && brain.progress == null && <button className="action" disabled={!started} onClick={() => session.loadBrain()}>Switch on AI brain (470 MB, once)</button>}
         </Step>
         <Step title="Voice" {...voice} on={active.voice}>
-          <p>Kokoro turns text into speech. Your computer's own voice fills in until it is ready.</p>
+          <p>Kokoro turns text into speech. Your computer's own voice is used only if Kokoro cannot load.</p>
           {voice.ready && <button className="action" onClick={() => session.swapVoice()}>{voice.label === 'Kokoro ready' ? 'Use the faster computer voice' : 'Use the natural voice'}</button>}
         </Step>
         <Step title="Lip sync" on={active.lips}>

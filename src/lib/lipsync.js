@@ -4,6 +4,8 @@
 //   2. makeTrack() turns speech sounds into mouth shapes, such as "my" = closed lips -> open -> smile.
 //   3. mouthAt()   blends neighbouring shapes, because real lips prepare for the next sound early.
 
+import { MOUTH } from './mouth.js';
+
 const STEP = 5; // look at the sound every 5 ms
 
 // What each kind of sound looks like in the audio: [loudness, hiss], both 0 to 1.
@@ -91,22 +93,10 @@ export function align({ audio, phonemes, vtimes, vdurations }, use = { loud: 1, 
   return { sounds, loud: heard.loud, offset };
 }
 
-// STEP 2. The mouth shapes for each speech sound (letters are the phonetic alphabet).
-// Two shapes = a gliding vowel. "firm" = how strongly it resists its neighbours: lips MUST
-// close for "m", while the tongue sounds "t" and "k" mostly keep the shape of the vowel nearby.
-const VOWEL = 1, FIRM = 14, WEAK = 0.7;
-const MOUTH = {
-  ɑ: [{ aa: 0.8 }], ɒ: [{ aa: 0.7, O: 0.2 }], a: [{ aa: 0.8 }], ɐ: [{ aa: 0.6 }], æ: [{ aa: 0.6, E: 0.3 }], ʌ: [{ aa: 0.5 }],
-  ə: [{ E: 0.3, aa: 0.1 }], ɚ: [{ RR: 0.6 }], ɜ: [{ RR: 0.45, E: 0.3 }], ɛ: [{ E: 0.7 }], e: [{ E: 0.7 }],
-  ɪ: [{ I: 0.6 }], i: [{ I: 0.85 }], ᵻ: [{ I: 0.5 }], ʊ: [{ U: 0.6 }], u: [{ U: 0.95 }], ɔ: [{ O: 0.8 }], o: [{ O: 0.85 }],
-  A: [{ E: 0.7 }, { I: 0.65 }], I: [{ aa: 0.75 }, { I: 0.65 }], O: [{ O: 0.85 }, { U: 0.75 }], Q: [{ O: 0.7 }, { U: 0.75 }],
-  W: [{ aa: 0.75 }, { U: 0.8 }], Y: [{ O: 0.85 }, { I: 0.65 }],
-  p: [{ PP: 1 }], b: [{ PP: 1 }], m: [{ PP: 1 }], f: [{ FF: 0.95 }], v: [{ FF: 0.95 }], w: [{ U: 1 }],
-  θ: [{ TH: 0.85 }], ð: [{ TH: 0.75 }], t: [{ DD: 0.6 }], d: [{ DD: 0.6 }], ɾ: [{ DD: 0.45 }], n: [{ nn: 0.6 }], l: [{ nn: 0.65 }],
-  k: [{ kk: 0.6 }], ɡ: [{ kk: 0.6 }], ŋ: [{ kk: 0.5 }], j: [{ I: 0.6 }], ɹ: [{ RR: 0.75 }], r: [{ RR: 0.75 }],
-  s: [{ SS: 0.75 }], z: [{ SS: 0.7 }], ʃ: [{ CH: 0.85 }], ʒ: [{ CH: 0.8 }], ʧ: [{ CH: 0.85 }], ʤ: [{ CH: 0.85 }],
-  sil: [{}],
-};
+// STEP 2. Each speech sound gets its mouth shape from mouth.js, which was measured from a real person.
+// "Firm" = how strongly a sound resists its neighbours: lips MUST close for "m", while the
+// tongue sounds "t" and "k" mostly keep the shape of the vowel nearby.
+const VOWEL = 1, FIRM = 14, WEAK = 0.3;
 const firmness = (p) => (/[pbmfvw]/.test(p) ? FIRM : /[ʃʒʧʤθð]/.test(p) ? 2 : /[tdɾnlkɡŋ]/.test(p) ? WEAK : VOWEL);
 
 export function makeTrack(clip) {
@@ -128,8 +118,8 @@ export function makeTrack(clip) {
 }
 
 // STEP 3. The shape of the mouth at one moment. Each sound pulls on the mouth while it lasts and
-// fades out over the 70 ms either side; firm sounds pull harder, but for less time. The result is the weighted average.
-const FADE = 70, FIRM_FADE = 35;
+// fades out over the 90 ms either side; firm sounds pull harder, but for less time. The result is the weighted average.
+const FADE = 90, FIRM_FADE = 35;
 export function mouthAt(track, ms, out = {}) {
   for (const k in out) out[k] = 0;
   let total = 0;

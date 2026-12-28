@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The first visit downloads the voice (about 90 MB) and ears (about 77 MB). The browser keeps them for next time.
+Open http://localhost:5173. The first visit downloads the voice (about 90 MB) and ears (about 77 MB). The browser keeps them for next time, separately for each web address. Maya waits for her voice before she says hello, so the first visit to a new address takes longer.
 
 ## How it works
 
@@ -28,6 +28,8 @@ Child speaks -> EARS -> BRAIN -> VOICE -> LIP SYNC -> HUMAN MODEL
 | `src/lib/session.js` | Runs the conversation and tells React what to show |
 | `src/lib/voice.js` | Text to speech |
 | `src/lib/lipsync.js` | Finds each speech sound in the audio and works out the mouth shape |
+| `src/lib/mouth.js` | The mouth shape for each sound, measured from a real person |
+| `tools/` | Measures a real mouth from videos and writes `mouth.js` |
 | `src/lib/ai-worker.js` | Whisper and Qwen, in the background so the animation stays smooth |
 | `src/lib/tutor.js` | Safety rules, sums, quiz, facts and the AI's instructions |
 | `src/components/Controls.jsx`, `HowItWorks.jsx` | Buttons, microphone and the explanation panel |
@@ -59,6 +61,17 @@ The mouth also waits for the speakers' own delay, which matters with Bluetooth h
 
 **The skeleton** moves her body. `Poser` in `Avatar.jsx` lowers the arms from the model's stiff default pose, then adds breathing, nodding, hand gestures and a wave.
 
+## Learning from a real mouth
+
+The mouth shapes come from 20 phone videos of a real person speaking, one sentence each (`tools/sentences.js`). To repeat it:
+
+1. Put the videos, in order, in `recordings/`. Git ignores this folder, so the videos stay private.
+2. Run `npx vite --config tools/vite.config.js` and open `http://localhost:5180/tools/measure.html`. In the browser console, run `await measure('NAME.mp4', 'turbo')` for each video. This tracks the face in every frame, on your computer.
+3. With `npm run dev` also running, open `http://localhost:5173/tools/speech.html` and run `await human([...names])` and `await maya()`. Maya's voice says the same sentences, which shows when each sound happens in yours.
+4. Run `node tools/make-mouth.mjs` to learn the shapes, and `node tools/check-maya.mjs` to check that Maya's lips still close.
+
+The scores are for sentences left out of the learning. Phones can save sound late: ours was 50 ms late (`PHONE_DELAY` in `tools/fit.mjs`), so check that for a different phone.
+
 ## The model
 
 `public/models/maya.glb` is the `mpfb.glb` sample from [TalkingHead](https://github.com/met4citizen/TalkingHead), made with Blender and MPFB. Its licence is **CC0** (public domain), so commercial use is allowed. It was compressed from 37 MB to 3.6 MB with:
@@ -81,7 +94,7 @@ To design your own person for free, use [Blender](https://www.blender.org) with 
 
 | To change | Edit |
 |---|---|
-| Mouth shape for each sound | `MOUTH` in `lipsync.js` (0 to 1; higher opens wider) |
+| Mouth shape for each sound | `CLARITY` in `tools/make-mouth.mjs` changes them all (higher = bigger movements); then run it again. For one sound, edit `mouth.js` |
 | Mouth moves too early or late | `SCREEN_DELAY` in `voice.js` (higher = earlier) |
 | Mouth strength for the backup voice and test buttons | `STRENGTH` in `Avatar.jsx` |
 | Smile and other expressions | `EXPRESSIONS` in `Avatar.jsx` |

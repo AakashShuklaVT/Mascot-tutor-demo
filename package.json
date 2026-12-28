@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.4.0",
+    "gnm-tracker": "^0.2.1",
     "vite": "^8.4.6"
   },
   "dependencies": {

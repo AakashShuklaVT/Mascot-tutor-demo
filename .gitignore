@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# private recordings of a real face and anything measured frame by frame from them
+recordings

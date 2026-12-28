@@ -16,6 +16,9 @@ const STRENGTH = {
   DD: 0.7, kk: 0.7, CH: 0.8, SS: 0.75, nn: 0.7, RR: 0.75,
 };
 
+// Extra shapes that let the jaw and lips move separately while the natural voice speaks (see mouth.js).
+const EXTRAS = { jaw: ['jawOpen'], pucker: ['mouthPucker'], close: ['mouthClose'] };
+
 // Expressions, using the model's standard "ARKit" face shapes.
 // A real smile lifts the cheeks and narrows the eyes a little; moving only the lips looks fake.
 const both = (name, n) => ({ [`${name}Left`]: n, [`${name}Right`]: n });
@@ -27,7 +30,7 @@ const EXPRESSIONS = {
   thinking: { ...smile(0.15), browOuterUpRight: 0.65, browInnerUp: 0.15, browDownLeft: 0.3, mouthPucker: 0.25, mouthLeft: 0.25 },
   happy: { ...smile(0.75), ...both('mouthUpperUp', 0.35), ...both('mouthLowerDown', 0.25), jawOpen: 0.12, browInnerUp: 0.35, ...both('browOuterUp', 0.35) },
 };
-const EXPRESSION_SHAPES = [...new Set(Object.values(EXPRESSIONS).flatMap(Object.keys))];
+const EXPRESSION_SHAPES = [...new Set([...Object.values(EXPRESSIONS).flatMap(Object.keys), ...Object.values(EXTRAS).flat()])];
 
 // Rotates bones by angles that mean the same thing on any model: x = nod, y = turn, z = lean.
 class Poser {
@@ -125,19 +128,22 @@ export default function Avatar({ onReady, ...props }) {
       const target = exact ? exact[sound] ?? 0 : face.viseme === sound ? STRENGTH[sound] : 0;
       face.weights[sound] = setShape(`viseme_${sound}`, target, exact ? 90 : 20);
     }
+    const speech = {};
+    for (const extra in EXTRAS) for (const shape of EXTRAS[extra]) speech[shape] = exact?.[extra] ?? 0;
     // A smile stretches the lips, which spoils closed and rounded sounds, so ease it off for them.
     const w = face.weights, lipsBusy = Math.min(1, w.PP + w.FF + w.O + w.U + w.CH);
-    const open = (w.aa ?? 0) + (w.O ?? 0) + (w.E ?? 0) * 0.6; // how open her mouth is
+    const open = (w.aa ?? 0) + (w.O ?? 0) + (w.E ?? 0) * 0.6 + (exact?.jaw ?? 0); // how open her mouth is
 
     // --- Expression ---
     // People raise their eyebrows on important words. Do it as she opens up on a strong vowel.
-    if (talking && open > 0.5 && s.wasOpen <= 0.5 && t > s.browAt) { s.brow = 0.35; s.browAt = t + 1.2 + Math.random() * 1.8; }
+    if (talking && open > 0.4 && s.wasOpen <= 0.4 && t > s.browAt) { s.brow = 0.35; s.browAt = t + 1.2 + Math.random() * 1.8; }
     s.wasOpen = open; s.brow = damp(s.brow, 0, 3.5, dt);
     const look = EXPRESSIONS[mood] ?? EXPRESSIONS.idle;
     for (const shape of EXPRESSION_SHAPES) {
       // Shapes that move the mouth give way to the lip sync, so speech stays readable.
       const onMouth = /^(mouth|jaw)/.test(shape), lift = /^brow(Inner|Outer)Up/.test(shape) ? s.brow : 0;
-      setShape(shape, (look[shape] ?? 0) * (onMouth ? 1 - 0.8 * lipsBusy : 1) + lift, onMouth ? 18 : lift ? 14 : 6);
+      const extra = speech[shape] ?? 0;
+      setShape(shape, (look[shape] ?? 0) * (onMouth ? 1 - 0.8 * lipsBusy : 1) + lift + extra, exact && shape in speech ? 90 : onMouth ? 18 : lift ? 14 : 6);
     }
 
     // --- Eyes: blink, follow the pointer, and make the tiny jumps that real eyes make ---

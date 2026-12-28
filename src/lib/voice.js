@@ -5,7 +5,11 @@ const CDN = 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@2.0.0';
 const SPEED = 0.95, PITCH = 1.03; // speak slowly and clearly; a higher PITCH sounds more like a cartoon
 const SCREEN_DELAY = 0.025; // seconds a new picture takes to appear on screen
 
+const split = (text) => (text.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [text]).map((s) => s.trim());
+
 export class Voice {
+  premade = new Map(); // sentences whose sound was made in advance
+
   constructor(face) {
     this.face = face; this.engine = 'browser'; this.turn = 0;
     this.chain = Promise.resolve();
@@ -14,7 +18,10 @@ export class Voice {
   // Call from a click: browsers only allow sound after the user does something.
   unlock() { this.ctx ??= new AudioContext(); return this.ctx.resume(); }
 
-  async loadNatural(onProgress) {
+  // Can run before the first click: it prepares sound without playing any. It makes the greeting
+  // in advance, so Maya can say hello at once.
+  async loadNatural(greeting, onProgress) {
+    this.ctx ??= new AudioContext();
     // Loaded by address because the npm package's installer fails on Windows.
     const { HeadTTS } = await import(/* @vite-ignore */ `${CDN}/modules/headtts.mjs`);
     const tts = new HeadTTS({
@@ -31,23 +38,28 @@ export class Voice {
     try {
       await tts.connect(null, (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
     } finally { clearInterval(keepAlive); }
-    await tts.setup({ voice: 'af_heart', language: 'en-us', speed: SPEED, audioEncoding: 'wav' });
-    await tts.synthesize({ input: 'Hello there.' }); // warm up, so the first real sentence is quicker
+    const warmUp = async () => {
+      await tts.setup({ voice: 'af_heart', language: 'en-us', speed: SPEED, audioEncoding: 'wav' });
+      for (const s of split(greeting)) this.premade.set(s, await tts.synthesize({ input: s }));
+    };
+    // Never leave the child waiting forever: if this gets stuck, the backup voice takes over.
+    let limit;
+    const tooSlow = new Promise((_, reject) => { limit = setTimeout(() => reject(new Error('The voice took too long to start')), 90000); });
+    try { await Promise.race([warmUp(), tooSlow]); } finally { clearTimeout(limit); }
     this.tts = tts; this.engine = 'natural';
   }
 
   // Queue some text. Resolves when it has finished playing. Each sentence is made separately,
   // so the first can start playing while the next is still being prepared.
   say(text, onStart) {
-    const sentences = text.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [text];
-    sentences.forEach((s, i) => this.#queue(s.trim(), i ? null : onStart));
+    split(text).forEach((s, i) => this.#queue(s, i ? null : onStart));
     return this.chain;
   }
 
   #queue(text, onStart) {
     const turn = this.turn;
     // Start making the sound now, even if an earlier sentence is still playing.
-    const audio = this.engine === 'natural' ? this.tts.synthesize({ input: text }).catch(() => null) : null;
+    const audio = this.engine === 'natural' ? this.premade.get(text) ?? this.tts.synthesize({ input: text }).catch(() => null) : null;
     this.chain = this.chain.then(async () => {
       if (turn !== this.turn) return;
       const parts = (await audio)?.filter((m) => m.type === 'audio');

@@ -22,9 +22,13 @@ function MicButton({ ready, listening }) {
 export default function Controls({ state, loaded }) {
   const [text, setText] = useState('');
   if (!state.started) {
+    const { progress } = state.voice, ready = loaded && state.voiceSettled;
+    const percent = progress > 0 && progress < 1 ? ` ${Math.round(progress * 100)}%` : '';
     return (
       <div className="controls">
-        <button className="start" disabled={!loaded} onClick={() => session.start()}>{loaded ? `Say hello to ${NAME}` : `Loading ${NAME}…`}</button>
+        <button className="start" disabled={!ready} onClick={() => session.start()}>
+          {ready ? `Say hello to ${NAME}` : loaded ? `${NAME} is warming up her voice…${percent}` : `Loading ${NAME}…`}
+        </button>
       </div>
     );
   }

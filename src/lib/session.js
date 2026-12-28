@@ -4,6 +4,7 @@ import { Voice } from './voice.js';
 import { Tutor, outputIsSafe } from './tutor.js';
 
 export const NAME = 'Maya';
+const GREETING = `Hi! I'm ${NAME}. What shall we learn today?`;
 
 class Session {
   #listeners = new Set(); #turn = 0; #recorder = null; #ears; #brain;
@@ -11,6 +12,7 @@ class Session {
   state = {
     started: false, listening: false, bubble: `Hi! Press the yellow button to say hello.`, hint: '',
     ears: { label: 'Off' }, brain: { label: 'Built-in answers' }, voice: { label: 'Off' }, // label, progress, ready
+    voiceSettled: false, // true once we know which voice Maya will use
     active: {}, // which panel steps are lit up
   };
 
@@ -25,10 +27,9 @@ class Session {
   async start() {
     await this.voice.unlock();
     this.#set({ started: true, hint: 'My ears are loading. You can type or tap a question now.' });
-    this.#part('voice', { label: "Computer's voice" });
-    this.#loadEars(); this.#loadVoice();
+    this.#loadEars();
     const mine = ++this.#turn; face.wave();
-    await this.#speak(`Hi! I'm ${NAME}. What shall we learn today?`, mine);
+    await this.#speak(GREETING, mine);
     if (mine === this.#turn) this.#rest();
   }
 
@@ -44,12 +45,16 @@ class Session {
     }
   }
 
-  async #loadVoice() {
+  // Runs as soon as the page opens. Maya waits for it, so she has the same voice from her first
+  // word. The computer's own voice is only used if this one cannot load.
+  async loadVoice() {
+    if (this.state.voice.progress != null || this.state.voiceSettled) return;
     this.#progress('voice', 0);
     try {
-      await this.voice.loadNatural((v) => this.#progress('voice', v));
+      await this.voice.loadNatural(GREETING, (v) => this.#progress('voice', v));
       this.#part('voice', { label: 'Kokoro ready', ready: true, progress: null });
     } catch (e) { console.warn(e); this.#part('voice', { label: "Computer's voice", progress: null }); }
+    this.#set({ voiceSettled: true });
   }
 
   async loadBrain() {

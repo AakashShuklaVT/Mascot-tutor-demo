@@ -50,7 +50,7 @@ function SoftLight() {
   useEffect(() => {
     const generator = new THREE.PMREMGenerator(gl);
     const light = generator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = light.texture; scene.environmentIntensity = 0.6;
+    scene.environment = light.texture; scene.environmentIntensity = 0.5;
     return () => { scene.environment = null; light.dispose(); generator.dispose(); };
   }, [gl, scene]);
   return null;
@@ -70,14 +70,18 @@ function Framing() {
 export default function Scene({ onReady }) {
   const [dpr, setDpr] = useState(() => Math.min(devicePixelRatio, 1.5));
   return (
-    <Canvas shadows dpr={dpr} camera={{ fov: 27, near: 0.1, far: 30 }} aria-hidden="true">
+    <Canvas shadows="percentage" gl={{ toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }} dpr={dpr} camera={{ fov: 27, near: 0.1, far: 30 }} aria-hidden="true">
       <color attach="background" args={['#f7c873']} />
       {/* If the frame rate drops, draw at a slightly lower resolution instead of stuttering */}
       <PerformanceMonitor bounds={() => [40, 58]} flipflops={3} onChange={({ factor }) => setDpr(Math.min(devicePixelRatio, 0.75 + factor * 0.75))} />
       <Framing />
-      <directionalLight position={[1.6, 3, 2.6]} intensity={1.9} color="#fff1dc" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
-        <orthographicCamera attach="shadow-camera" args={[-1.6, 1.6, 1.6, -1.6, 0.5, 8]} />
+      {/* Three-point lighting, as in a photo studio. Only the main light casts shadows, to stay fast. */}
+      <directionalLight position={[1.3, 2.7, 2.8]} intensity={2} color="#fff3e8" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-radius={5}>
+        <orthographicCamera attach="shadow-camera" args={[-1.2, 1.2, 1.2, -1.2, 0.5, 8]} />
       </directionalLight>
+      <directionalLight position={[-2.4, 1.5, 2]} intensity={0.6} color="#ffeee6" />
+      <directionalLight position={[-1.8, 2.6, -1.6]} intensity={2.2} color="#fff0cf" />
+      <directionalLight position={[2, 2.4, -1.6]} intensity={1.6} color="#ffe2b8" />
       <SoftLight />
       <Classroom />
       <Suspense fallback={null}><Avatar onReady={onReady} /></Suspense>

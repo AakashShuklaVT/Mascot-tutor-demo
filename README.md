@@ -23,6 +23,7 @@ Child speaks -> EARS -> BRAIN -> VOICE -> LIP SYNC -> HUMAN MODEL
 |---|---|
 | `src/components/Scene.jsx` | The R3F canvas: camera, lights, classroom |
 | `src/components/Avatar.jsx` | Loads the human and moves her face and body every frame |
+| `src/lib/makeover.js` | Her colours: skin, blush, lips, brows, eyes and hair |
 | `src/lib/face.js` | Shared object: the voice writes the current mouth sound, the avatar reads it |
 | `src/lib/session.js` | Runs the conversation and tells React what to show |
 | `src/lib/voice.js` | Text to speech |
@@ -84,6 +85,8 @@ To design your own person for free, use [Blender](https://www.blender.org) with 
 | Mouth moves too early or late | `SCREEN_DELAY` in `voice.js` (higher = earlier) |
 | Mouth strength for the backup voice and test buttons | `STRENGTH` in `Avatar.jsx` |
 | Smile and other expressions | `EXPRESSIONS` in `Avatar.jsx` |
+| Skin, blush, lip, brow and hair colours | `makeover.js` |
+| Lighting | The four lights in `Scene.jsx` |
 | Camera distance | `Framing` in `Scene.jsx` |
 | Speed and pitch of the voice | `SPEED` and `PITCH` in `voice.js` |
 | Which voice | `af_heart` in `voice.js` (others include `af_bella`, `bf_emma`, `am_puck`) |

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { face } from '../lib/face.js';
+import { makeover } from '../lib/makeover.js';
 
 const MODEL = '/models/maya.glb';
 const { damp } = THREE.MathUtils;
@@ -16,13 +17,15 @@ const STRENGTH = {
 };
 
 // Expressions, using the model's standard "ARKit" face shapes.
-const smile = (n) => ({ mouthSmileLeft: n, mouthSmileRight: n, cheekSquintLeft: n * 0.6, cheekSquintRight: n * 0.6 });
+// A real smile lifts the cheeks and narrows the eyes a little; moving only the lips looks fake.
+const both = (name, n) => ({ [`${name}Left`]: n, [`${name}Right`]: n });
+const smile = (n) => ({ ...both('mouthSmile', n), ...both('cheekSquint', n * 0.7), ...both('eyeSquint', n * 0.45), ...both('mouthDimple', n * 0.25) });
 const EXPRESSIONS = {
-  idle: { ...smile(0.6), browInnerUp: 0.12 },
-  talking: { ...smile(0.35), browInnerUp: 0.25, browOuterUpLeft: 0.12, browOuterUpRight: 0.12 },
-  listening: { ...smile(0.4), browInnerUp: 0.35, browOuterUpLeft: 0.2, browOuterUpRight: 0.2, eyeWideLeft: 0.15, eyeWideRight: 0.15 },
-  thinking: { ...smile(0.12), browOuterUpRight: 0.5, browInnerUp: 0.2, mouthPucker: 0.15, mouthRight: 0.15 },
-  happy: { ...smile(0.85), browInnerUp: 0.3 },
+  idle: { ...smile(0.42), browInnerUp: 0.3, ...both('browOuterUp', 0.15) },
+  talking: { ...smile(0.32), browInnerUp: 0.3, ...both('browOuterUp', 0.12) },
+  listening: { ...smile(0.45), browInnerUp: 0.4, ...both('browOuterUp', 0.3), ...both('eyeWide', 0.2) },
+  thinking: { ...smile(0.15), browOuterUpRight: 0.65, browInnerUp: 0.15, browDownLeft: 0.3, mouthPucker: 0.25, mouthLeft: 0.25 },
+  happy: { ...smile(0.75), ...both('mouthUpperUp', 0.35), ...both('mouthLowerDown', 0.25), jawOpen: 0.12, browInnerUp: 0.35, ...both('browOuterUp', 0.35) },
 };
 const EXPRESSION_SHAPES = [...new Set(Object.values(EXPRESSIONS).flatMap(Object.keys))];
 
@@ -36,7 +39,9 @@ class Poser {
   aim(name, childName, direction) {
     const bone = this.bones[name], child = this.bones[childName];
     bone.updateWorldMatrix(true, true);
-    const from = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+    const from = child
+      ? child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize()
+      : new THREE.Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion())); // end of a chain
     const turn = new THREE.Quaternion().setFromUnitVectors(from, new THREE.Vector3(...direction).normalize());
     this.#worldTurn(bone, turn, bone.quaternion.clone());
   }
@@ -66,7 +71,7 @@ const q = new THREE.Quaternion(), p = new THREE.Quaternion(), e = new THREE.Eule
 
 export default function Avatar({ onReady, ...props }) {
   const { scene } = useGLTF(MODEL);
-  const live = useRef({ look: { x: 0, y: 0 }, blinkAt: 2, blink: 0, glanceAt: 1, glance: { x: 0, y: 0 }, values: {} });
+  const live = useRef({ look: { x: 0, y: 0 }, blinkAt: 2, blink: 0, glanceAt: 1, glance: { x: 0, y: 0 }, values: {}, brow: 0, browAt: 0, wasOpen: 0, hair: 0 });
 
   const { poser, meshes } = useMemo(() => {
     const meshes = [];
@@ -75,17 +80,19 @@ export default function Avatar({ onReady, ...props }) {
       o.frustumCulled = false; o.receiveShadow = true;
       o.castShadow = !/eye|high-poly|teeth|tongue/.test(o.name); // tiny parts (high-poly = eyeballs) need no shadow
       if (o.morphTargetDictionary) meshes.push(o);
-      // Real mouths are shadowy inside. Without this the tongue is lit as brightly as the face.
-      if (/tongue/.test(o.name)) { o.material.color.set('#8a4a4a'); o.material.envMapIntensity = 0.35; }
-      if (/teeth/.test(o.name)) { o.material.color.set('#d8d0c8'); o.material.envMapIntensity = 0.5; }
     });
     const poser = scene.userData.poser ?? new Poser(scene);
     if (!scene.userData.poser) {
+      makeover(scene);
       for (const [side, s] of [['Left', 1], ['Right', -1]]) {
         poser.aim(`${side}Arm`, `${side}ForeArm`, [s * 0.2, -1, 0.02]);
         poser.aim(`${side}ForeArm`, `${side}Hand`, [s * 0.06, -1, 0.2]);
         poser.aim(`${side}Hand`, `${side}HandMiddle1`, [0, -1, 0.12]);
       }
+      // Bring the ponytail forward over her left shoulder, where it can be seen.
+      poser.aim('Ponytail1', 'Ponytail2', [0.8, -0.75, 0]);
+      poser.aim('Ponytail2', 'Ponytail3', [0.6, -0.9, 0.2]);
+      poser.aim('Ponytail3', null, [0.2, -1, 0.25]);
       poser.remember();
       scene.userData.poser = poser;
     }
@@ -120,12 +127,17 @@ export default function Avatar({ onReady, ...props }) {
     }
     // A smile stretches the lips, which spoils closed and rounded sounds, so ease it off for them.
     const w = face.weights, lipsBusy = Math.min(1, w.PP + w.FF + w.O + w.U + w.CH);
+    const open = (w.aa ?? 0) + (w.O ?? 0) + (w.E ?? 0) * 0.6; // how open her mouth is
 
     // --- Expression ---
+    // People raise their eyebrows on important words. Do it as she opens up on a strong vowel.
+    if (talking && open > 0.5 && s.wasOpen <= 0.5 && t > s.browAt) { s.brow = 0.35; s.browAt = t + 1.2 + Math.random() * 1.8; }
+    s.wasOpen = open; s.brow = damp(s.brow, 0, 3.5, dt);
     const look = EXPRESSIONS[mood] ?? EXPRESSIONS.idle;
     for (const shape of EXPRESSION_SHAPES) {
-      const isSmile = shape.startsWith('mouthSmile');
-      setShape(shape, (look[shape] ?? 0) * (isSmile ? 1 - 0.8 * lipsBusy : 1), isSmile ? 18 : 6);
+      // Shapes that move the mouth give way to the lip sync, so speech stays readable.
+      const onMouth = /^(mouth|jaw)/.test(shape), lift = /^brow(Inner|Outer)Up/.test(shape) ? s.brow : 0;
+      setShape(shape, (look[shape] ?? 0) * (onMouth ? 1 - 0.8 * lipsBusy : 1) + lift, onMouth ? 18 : lift ? 14 : 6);
     }
 
     // --- Eyes: blink, follow the pointer, and make the tiny jumps that real eyes make ---
@@ -142,12 +154,18 @@ export default function Avatar({ onReady, ...props }) {
     for (const side of ['Left', 'Right']) { setShape(`eyeLookUp${side}`, Math.max(0, ey), 25); setShape(`eyeLookDown${side}`, Math.max(0, -ey), 25); }
 
     // --- Body: breathing, nodding, gestures ---
-    const breath = Math.sin(t * 1.7), nod = talking * (Math.sin(t * 4.3) * 0.03 + Math.sin(t * 2.1) * 0.025);
-    poser.turn('Spine1', breath * 0.008, s.look.x * 0.06, Math.sin(t * 0.6) * 0.012, 5, dt);
+    const breath = Math.sin(t * 1.7), sway = Math.sin(t * 0.45);
+    const nod = talking * (Math.sin(t * 2.1) * 0.025) + s.brow * 0.12; // a small nod goes with each raised brow
+    poser.turn('Spine1', breath * 0.008, s.look.x * 0.06, sway * 0.018, 5, dt);
     poser.turn('Spine2', -breath * 0.012, s.look.x * 0.05, 0, 5, dt);
     poser.turn('Neck', nod * 0.5, s.look.x * 0.18, 0, 6, dt);
     poser.turn('Head', nod - s.look.y * 0.12 + (mood === 'listening' ? 0.05 : 0), s.look.x * 0.22 + talking * Math.sin(t * 1.3) * 0.05,
-      mood === 'listening' ? -0.12 - face.micLevel * 0.04 : mood === 'thinking' ? 0.08 : talking * Math.sin(t * 1.9) * 0.03, 5, dt);
+      mood === 'listening' ? -0.12 - face.micLevel * 0.04 : mood === 'thinking' ? 0.1 : mood === 'happy' ? -0.07 : -sway * 0.025 + talking * Math.sin(t * 1.9) * 0.03, 5, dt);
+    // Hair follows a moment later than the head.
+    const turnOfHead = poser.now.Head?.y ?? 0;
+    s.hair = damp(s.hair, turnOfHead, 3, dt);
+    const swing = (s.hair - turnOfHead) * 1.2 + sway * 0.02;
+    poser.turn('Ponytail2', 0, 0, swing, 8, dt); poser.turn('Ponytail3', 0, 0, swing * 1.3, 6, dt);
 
     const waving = performance.now() < face.waveUntil;
     const gestureL = talking * (0.5 + 0.5 * Math.sin(t * 1.5)), gestureR = talking * (0.5 + 0.5 * Math.sin(t * 1.25 + 2));

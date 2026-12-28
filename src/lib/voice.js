@@ -1,14 +1,26 @@
 // THE VOICE AND LIP SYNC: turns text into sound plus a timeline of mouth shapes.
 import { makeTrack, mouthSince } from './lipsync.js';
 
-const CDN = 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@2.0.0';
-const SPEED = 0.95, PITCH = 1.03; // speak slowly and clearly; a higher PITCH sounds more like a cartoon
+const VOICE = 'serena'; // or 'grace', which is lower and calmer (files in public/voice)
+const SPEED = 0.95, PITCH = 1; // speak slowly and clearly; a higher PITCH sounds more like a cartoon
 const SCREEN_DELAY = 0.025; // seconds a new picture takes to appear on screen
 
 const split = (text) => (text.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [text]).map((s) => s.trim());
 
+// Where the talking starts and ends in a clip. Skipping the silence around it avoids long pauses.
+function trim(audio) {
+  const x = audio.getChannelData(0), rate = audio.sampleRate;
+  let from = 0, to = x.length - 1;
+  while (from < to && Math.abs(x[from]) < 0.005) from++;
+  while (to > from && Math.abs(x[to]) < 0.005) to--;
+  if (from >= to) return { from: 0, length: audio.duration };
+  from = Math.max(0, from / rate - 0.06);
+  return { from, length: Math.min(audio.duration, to / rate + 0.22) - from };
+}
+
 export class Voice {
   premade = new Map(); // sentences whose sound was made in advance
+  making = Promise.resolve();
 
   constructor(face) {
     this.face = face; this.engine = 'browser'; this.turn = 0;
@@ -22,31 +34,37 @@ export class Voice {
   // in advance, so Maya can say hello at once.
   async loadNatural(greeting, onProgress) {
     this.ctx ??= new AudioContext();
-    // Loaded by address because the npm package's installer fails on Windows.
-    const { HeadTTS } = await import(/* @vite-ignore */ `${CDN}/modules/headtts.mjs`);
-    const tts = new HeadTTS({
-      endpoints: ['webgpu', 'wasm'], dtypeWebgpu: 'q8f16', dtypeWasm: 'q8', // about 90 MB either way
-      languages: ['en-us'], voices: ['af_heart'], audioCtx: this.ctx,
-      workerModule: `${CDN}/modules/worker-tts.mjs`, dictionaryURL: `${CDN}/dictionaries/`,
-    });
-    // The library gives up after 10 quiet seconds, which slow PCs exceed while preparing
-    // the model. Remind it that we are still working, for up to 3 minutes.
-    const began = Date.now();
-    const keepAlive = setInterval(() => {
-      if (Date.now() - began < 180000) tts.ww?.onmessage?.({ data: { type: 'progress', data: {} } });
-    }, 4000);
-    try {
-      await tts.connect(null, (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
-    } finally { clearInterval(keepAlive); }
-    const warmUp = async () => {
-      await tts.setup({ voice: 'af_heart', language: 'en-us', speed: SPEED, audioEncoding: 'wav' });
-      for (const s of split(greeting)) this.premade.set(s, await tts.synthesize({ input: s }));
+    const worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
+    const waiting = new Map(); let next = 0;
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'progress') return onProgress(data.value);
+      const job = waiting.get(data.id); waiting.delete(data.id);
+      if (data.type === 'done') job.resolve(data.result); else job.reject(new Error(data.error));
     };
-    // Never leave the child waiting forever: if this gets stuck, the backup voice takes over.
-    let limit;
-    const tooSlow = new Promise((_, reject) => { limit = setTimeout(() => reject(new Error('The voice took too long to start')), 90000); });
-    try { await Promise.race([warmUp(), tooSlow]); } finally { clearTimeout(limit); }
-    this.tts = tts; this.engine = 'natural';
+    const fail = (message) => { for (const j of waiting.values()) j.reject(new Error(message)); waiting.clear(); };
+    worker.onerror = (e) => fail(e.message || 'The voice could not start');
+    this.run = (job, data) => new Promise((resolve, reject) => {
+      const id = ++next; waiting.set(id, { resolve, reject }); worker.postMessage({ job, id, ...data });
+    });
+    // Never leave the child waiting forever: if nothing happens for 45 seconds, the backup voice takes over.
+    let limit; const alive = () => { clearTimeout(limit); limit = setTimeout(() => fail('The voice took too long to start'), 45000); };
+    const progress = onProgress; onProgress = (v) => { alive(); progress(v); };
+    alive();
+    try {
+      await this.run('load', { voice: `/voice/${VOICE}.bin` }); alive();
+      for (const s of split(greeting)) { this.premade.set(s, await this.make(s)); alive(); }
+    } catch (e) { worker.terminate(); throw e; } finally { clearTimeout(limit); }
+    this.engine = 'natural';
+  }
+
+  // Text -> { audio, phonemes, vtimes, vdurations }: the sound, and when each speech sound happens.
+  async make(text) {
+    const clip = await this.run('speak', { text, speed: SPEED });
+    // The lip sync was tuned on 48,000 samples a second, so convert the sound to that.
+    const room = new OfflineAudioContext(1, Math.ceil(clip.audio.length / clip.rate * 48000), 48000);
+    const raw = room.createBuffer(1, clip.audio.length, clip.rate), player = room.createBufferSource();
+    raw.copyToChannel(clip.audio, 0); player.buffer = raw; player.connect(room.destination); player.start();
+    return { ...clip, audio: await room.startRendering() };
   }
 
   // Queue some text. Resolves when it has finished playing. Each sentence is made separately,
@@ -59,14 +77,15 @@ export class Voice {
   #queue(text, onStart) {
     const turn = this.turn;
     // Start making the sound now, even if an earlier sentence is still playing.
-    const audio = this.engine === 'natural' ? this.premade.get(text) ?? this.tts.synthesize({ input: text }).catch(() => null) : null;
+    // Sentences left over from an old answer are skipped, so a new question never waits for them.
+    const audio = this.engine !== 'natural' ? null : this.making = this.making.then(() => (
+      turn === this.turn ? this.premade.get(text) ?? this.make(text) : null)).catch((e) => { console.warn(e); return null; });
     this.chain = this.chain.then(async () => {
       if (turn !== this.turn) return;
-      const parts = (await audio)?.filter((m) => m.type === 'audio');
+      const clip = await audio;
       if (turn !== this.turn) return;
       onStart?.();
-      if (!parts?.length) return this.#browserSpeak(text);
-      for (const part of parts) if (turn === this.turn) await this.#play(part.data);
+      return clip ? this.#play(clip) : this.#browserSpeak(text);
     }).catch((e) => console.warn('Voice problem:', e));
   }
 
@@ -81,8 +100,8 @@ export class Voice {
   // Natural voice: the mouth follows the sound itself (see lipsync.js).
   #play(clip) {
     return new Promise((resolve) => {
-      const { track } = makeTrack(clip), shape = {};
-      let last = 0;
+      const { track } = makeTrack(clip), shape = {}, { from, length } = trim(clip.audio);
+      let last = from * 1000;
       const source = this.source = this.ctx.createBufferSource();
       source.buffer = clip.audio; source.playbackRate.value = PITCH; source.connect(this.ctx.destination);
       const startAt = this.ctx.currentTime + 0.03;
@@ -90,7 +109,7 @@ export class Voice {
       const mouth = this.face.mouth = () => {
         // Sound takes time to reach the speakers, up to 0.2 s with Bluetooth, so wait for it.
         const heard = this.ctx.currentTime - (this.ctx.outputLatency || 0) + SCREEN_DELAY;
-        const now = (heard - startAt) * 1000 * PITCH, before = last;
+        const now = ((heard - startAt) * PITCH + from) * 1000, before = last;
         last = now;
         return mouthSince(track, before, now, shape);
       };
@@ -99,7 +118,7 @@ export class Voice {
         setTimeout(() => { if (this.face.mouth === mouth) this.face.mouth = null; }, (this.ctx.outputLatency || 0) * 1000);
         resolve();
       };
-      source.start(startAt);
+      source.start(startAt, from, length);
     });
   }
 

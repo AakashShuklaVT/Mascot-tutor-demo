@@ -7,6 +7,7 @@ export const face = {
   mood: 'idle',   // idle | listening | thinking | talking | happy
   micLevel: 0,    // 0 to 1, how loudly the child is speaking
   waveUntil: 0,   // wave until this time
+  busy: false,    // true while the AI brain works, which needs the graphics chip
   weights: {},    // blend shape values, for the "How it works" bars
 
   setViseme(name) { this.viseme = name; },

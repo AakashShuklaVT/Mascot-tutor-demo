@@ -36,12 +36,12 @@ export default function HowItWorks({ state, open }) {
       <ol>
         <Step title="Ears" {...ears} on={active.ears}><p>Whisper turns your voice into text. The recording is thrown away straight after.</p></Step>
         <Step title="Brain" {...brain} on={active.brain}>
-          <p>Rules handle safety and sums first. The optional AI brain, Qwen, answers everything else.</p>
-          {!brain.ready && brain.progress == null && <button className="action" disabled={!started} onClick={() => session.loadBrain()}>Switch on AI brain (470 MB, once)</button>}
+          <p>Rules handle safety and sums first. The optional AI brain, LFM, answers everything else.</p>
+          {!brain.ready && brain.progress == null && <button className="action" disabled={!started} onClick={() => session.loadBrain()}>Switch on AI brain (255 MB, once)</button>}
         </Step>
         <Step title="Voice" {...voice} on={active.voice}>
-          <p>Kokoro turns text into speech. Your computer's own voice is used only if Kokoro cannot load.</p>
-          {voice.ready && <button className="action" onClick={() => session.swapVoice()}>{voice.label === 'Kokoro ready' ? 'Use the faster computer voice' : 'Use the natural voice'}</button>}
+          <p>Kitten turns text into speech. Your computer's own voice is used only if Kitten cannot load.</p>
+          {voice.ready && <button className="action" onClick={() => session.swapVoice()}>{voice.label === 'Natural voice ready' ? "Use the computer's voice" : 'Use the natural voice'}</button>}
         </Step>
         <Step title="Lip sync" on={active.lips}>
           <p>The voice says which mouth sound is happening. The model has a blend shape for each one. Press a sound to see it:</p>

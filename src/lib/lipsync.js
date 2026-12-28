@@ -1,6 +1,6 @@
 // ACCURATE LIP SYNC, in three steps:
 //   1. align()     listens to the finished sound and finds where each speech sound really is.
-//                  (Kokoro's own timings run 30 to 135 ms late, differently in every sentence.)
+//                  (A voice's own timings are only roughly right, and differ in every sentence.)
 //   2. makeTrack() turns speech sounds into mouth shapes, such as "my" = closed lips -> open -> smile.
 //   3. mouthAt()   blends neighbouring shapes, because real lips prepare for the next sound early.
 

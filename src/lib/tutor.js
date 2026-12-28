@@ -66,10 +66,11 @@ const FACTS = [
   [/heart/, 'Your heart is a strong muscle that pumps blood all around your body, about 100,000 times every day!'],
 ];
 const JOKES = ['Why did the teddy bear say no to dessert? Because she was already stuffed!', 'What do you call a dinosaur that is sleeping? A dino-snore!', 'Why is six afraid of seven? Because seven, eight, nine!'];
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
+export const THINKING = ['Let me think.', 'Ooh, let me see.']; // said while the AI brain works
+export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export class Tutor {
-  constructor() { this.quiz = null; this.asked = 0; this.history = []; }
+  constructor() { this.quiz = null; this.asked = 0; this.told = Math.floor(Math.random() * JOKES.length); this.history = []; }
 
   // Returns { text, mood, by }, or null when the AI brain should answer.
   quick(input, name, hasBrain) {
@@ -91,7 +92,7 @@ export class Tutor {
     }
     const sum = maths(input);
     if (sum) return said(sum, 'maths code', 'happy');
-    if (/joke|funny/.test(text)) return said(pick(JOKES), 'built-in answers', 'happy');
+    if (/joke|funny/.test(text)) return said(JOKES[this.told++ % JOKES.length], 'built-in answers', 'happy');
     if (/are you (a )?(real|human|person|robot|alive|computer|ai)\b/.test(text)) return said(`I'm a computer character, not a real person. But I love helping you learn!`, 'built-in answers');
     if (hasBrain) return null;
 

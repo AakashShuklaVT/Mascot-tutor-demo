@@ -9,14 +9,14 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The first visit downloads the voice (about 90 MB) and ears (about 77 MB). The browser keeps them for next time, separately for each web address. Maya waits for her voice before she says hello, so the first visit to a new address takes longer.
+Open http://localhost:5173. The first visit downloads the voice (about 18 MB) and ears (about 44 MB). The optional AI brain is about 255 MB. The browser keeps them for next time, separately for each web address. Maya waits for her voice before she says hello, so the first visit to a new address takes longer.
 
 ## How it works
 
 ```
 Child speaks -> EARS -> BRAIN -> VOICE -> LIP SYNC -> HUMAN MODEL
-               Whisper  rules    Kokoro   timed       blend shapes
-                        + Qwen            mouth sounds
+               Whisper  rules    Kitten   timed       blend shapes
+                        + LFM             mouth sounds
 ```
 
 | File | Job |
@@ -26,11 +26,12 @@ Child speaks -> EARS -> BRAIN -> VOICE -> LIP SYNC -> HUMAN MODEL
 | `src/lib/makeover.js` | Her colours: skin, blush, lips, brows, eyes and hair |
 | `src/lib/face.js` | Shared object: the voice writes the current mouth sound, the avatar reads it |
 | `src/lib/session.js` | Runs the conversation and tells React what to show |
-| `src/lib/voice.js` | Text to speech |
+| `src/lib/voice.js` | Plays each sentence and moves the mouth with it |
+| `src/lib/voice-worker.js` | Text to speech: Kitten TTS 2 Nano, running in the background |
 | `src/lib/lipsync.js` | Finds each speech sound in the audio and works out the mouth shape |
 | `src/lib/mouth.js` | The mouth shape for each sound, measured from a real person |
 | `tools/` | Measures a real mouth from videos and writes `mouth.js` |
-| `src/lib/ai-worker.js` | Whisper and Qwen, in the background so the animation stays smooth |
+| `src/lib/ai-worker.js` | Whisper Tiny and LFM2.5 350M, in the background so the animation stays smooth |
 | `src/lib/tutor.js` | Safety rules, sums, quiz, facts and the AI's instructions |
 | `src/components/Controls.jsx`, `HowItWorks.jsx` | Buttons, microphone and the explanation panel |
 
@@ -51,7 +52,7 @@ The skin, teeth, tongue and eyelashes are separate meshes, so each shape has to 
 
 **Visemes** are the mouth positions for sounds. This model has 14 of them, such as `viseme_aa` and `viseme_PP`. `lipsync.js` chooses between them in three steps:
 
-1. **Align.** Kokoro says which sounds it spoke and roughly when, but its times run 30 to 135 ms late. So we listen to the finished audio (loud = vowel, hissing = "s" or "sh", quiet = "p" or "t") and move each sound to where it really is.
+1. **Align.** The voice says which sounds it spoke and roughly when. To be exact, we also listen to the finished audio (loud = vowel, hissing = "s" or "sh", quiet = "p" or "t") and move each sound to where it really is.
 2. **Choose shapes.** Each speech sound gets a mouth shape. Gliding vowels get two: "my" opens wide, then narrows.
 3. **Blend.** Real lips prepare for the next sound early, so neighbouring shapes overlap. Lips always close for "m", "b" and "p".
 
@@ -102,8 +103,12 @@ To design your own person for free, use [Blender](https://www.blender.org) with 
 | Lighting | The four lights in `Scene.jsx` |
 | Camera distance | `Framing` in `Scene.jsx` |
 | Speed and pitch of the voice | `SPEED` and `PITCH` in `voice.js` |
-| Which voice | `af_heart` in `voice.js` (others include `af_bella`, `bf_emma`, `am_puck`) |
+| Which voice | `VOICE` in `voice.js`: `serena` (bright) or `grace` (calm). Other [Kitten voices](https://huggingface.co/KittenML/kitten-tts-2-nano) need their file added to `public/voice` |
 | Her name | `NAME` in `session.js`, and the title in `index.html` |
+
+## Licences of the AI models
+
+Kitten TTS 2 and Whisper are Apache 2.0. LFM2.5 is free to use unless your company earns 10 million US dollars or more a year; check [its licence](https://huggingface.co/LiquidAI/LFM2.5-350M/blob/main/LICENSE) before a commercial launch.
 
 ## Before real children use it
 

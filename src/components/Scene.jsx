@@ -5,6 +5,7 @@ import { PerformanceMonitor, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import Avatar from './Avatar.jsx';
+import { face } from '../lib/face.js';
 
 // Chalk drawings, painted once onto a canvas and used as the board's picture.
 function useChalkboard() {
@@ -67,13 +68,31 @@ function Framing() {
   return null;
 }
 
+// The AI brain and the drawing share one graphics chip. While the brain works, draw 30 times a
+// second instead of 60, so the answer comes sooner.
+function Pace() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    let id, last = 0;
+    const tick = (now) => {
+      id = requestAnimationFrame(tick);
+      if (face.busy && now - last < 29) return;
+      last = now; invalidate();
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [invalidate]);
+  return null;
+}
+
 export default function Scene({ onReady }) {
   const [dpr, setDpr] = useState(() => Math.min(devicePixelRatio, 1.5));
   return (
-    <Canvas shadows="percentage" gl={{ toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }} dpr={dpr} camera={{ fov: 27, near: 0.1, far: 30 }} aria-hidden="true">
+    <Canvas frameloop="demand" shadows="percentage" gl={{ toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }} dpr={dpr} camera={{ fov: 27, near: 0.1, far: 30 }} aria-hidden="true">
       <color attach="background" args={['#f7c873']} />
       {/* If the frame rate drops, draw at a slightly lower resolution instead of stuttering */}
-      <PerformanceMonitor bounds={() => [40, 58]} flipflops={3} onChange={({ factor }) => setDpr(Math.min(devicePixelRatio, 0.75 + factor * 0.75))} />
+      <PerformanceMonitor bounds={() => [24, 58]} flipflops={3} onChange={({ factor }) => setDpr(Math.min(devicePixelRatio, 0.75 + factor * 0.75))} />
+      <Pace />
       <Framing />
       {/* Three-point lighting, as in a photo studio. Only the main light casts shadows, to stay fast. */}
       <directionalLight position={[1.3, 2.7, 2.8]} intensity={2} color="#fff3e8" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-radius={5}>

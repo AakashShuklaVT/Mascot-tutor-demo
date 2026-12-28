@@ -2,8 +2,8 @@
 import { pipeline, env, TextStreamer, InterruptableStoppingCriteria } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
 env.allowLocalModels = false;
-const EARS = 'onnx-community/whisper-base.en';        // speech to text, about 77 MB
-const BRAIN = 'onnx-community/Qwen3.5-0.8B-Text-ONNX'; // tutor AI, about 470 MB
+const EARS = 'onnx-community/whisper-tiny.en';        // speech to text, about 44 MB
+const BRAIN = 'onnx-community/LFM2.5-350M-ONNX';     // tutor AI, about 255 MB
 let ears, brain;
 const stopper = new InterruptableStoppingCriteria();
 
@@ -27,7 +27,7 @@ const jobs = {
     if (!gpu) throw new Error('This browser has no WebGPU, which the AI brain needs. Try Chrome or Edge.');
     const dtype = gpu.features.has('shader-f16') ? 'q4f16' : 'q4';
     brain = await pipeline('text-generation', BRAIN, { device: 'webgpu', dtype, progress_callback: progress('brain') });
-    await brain(warmUp, { max_new_tokens: 4, tokenizer_encode_kwargs: { enable_thinking: false } }); // the first run is slow
+    await brain(warmUp, { max_new_tokens: 4 }); // the first run is slow
   },
   async listen({ audio }) {
     const { text } = await ears(audio);
@@ -41,8 +41,8 @@ const jobs = {
       callback_function: (text) => postMessage({ type: 'token', id, text }),
     });
     const out = await brain(messages, {
-      max_new_tokens: 90, do_sample: true, temperature: 0.6, top_p: 0.9, repetition_penalty: 1.1,
-      streamer, stopping_criteria: stopper, tokenizer_encode_kwargs: { enable_thinking: false },
+      max_new_tokens: 90, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.1,
+      streamer, stopping_criteria: stopper,
     });
     return out[0].generated_text.at(-1).content;
   },

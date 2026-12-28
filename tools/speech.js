@@ -35,7 +35,7 @@ window.maya = async () => {
   const out = [];
   for (const [i, text] of SENTENCES.entries()) {
     say(`Speaking ${i + 1}`);
-    const parts = (await voice.tts.synthesize({ input: text })).filter((m) => m.type === 'audio');
+    const parts = [{ data: await voice.make(text) }];
     const clip = parts[0].data, { sounds } = align(clip);
     await save(`maya-${String(i).padStart(2, '0')}.json`, { text, parts: parts.length, sounds, pcm: pack(await to16k(clip.audio)) });
     out.push(`${i + 1}. ${parts.length} ${sounds.map((s) => s.sound).join(' ')}`);

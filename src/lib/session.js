@@ -1,7 +1,7 @@
 // THE CONDUCTOR: connects ears -> brain -> voice -> face, and tells React what to show.
 import { face } from './face.js';
 import { Voice } from './voice.js';
-import { Tutor, outputIsSafe } from './tutor.js';
+import { Tutor, outputIsSafe, pick, THINKING } from './tutor.js';
 
 export const NAME = 'Maya';
 const GREETING = `Hi! I'm ${NAME}. What shall we learn today?`;
@@ -52,7 +52,7 @@ class Session {
     this.#progress('voice', 0);
     try {
       await this.voice.loadNatural(GREETING, (v) => this.#progress('voice', v));
-      this.#part('voice', { label: 'Kokoro ready', ready: true, progress: null });
+      this.#part('voice', { label: 'Natural voice ready', ready: true, progress: null });
     } catch (e) { console.warn(e); this.#part('voice', { label: "Computer's voice", progress: null }); }
     this.#set({ voiceSettled: true });
   }
@@ -62,15 +62,15 @@ class Session {
     this.#brain = this.#worker('brain');
     try {
       await this.#brain.run('loadBrain', { warmUp: this.tutor.messages('Hello!', NAME) });
-      this.#part('brain', { label: 'Qwen ready', ready: true, progress: null });
+      this.#part('brain', { label: 'AI brain ready', ready: true, progress: null });
     } catch (e) { console.warn(e); this.#part('brain', { label: 'AI could not load', progress: null }); this.#set({ hint: e.message }); }
   }
 
-  swapVoice() { // Kokoro sounds better; the computer's own voice answers sooner
+  swapVoice() {
     this.hush();
     const natural = this.voice.engine === 'natural';
     this.voice.engine = natural ? 'browser' : 'natural';
-    this.#part('voice', { label: natural ? "Computer's voice" : 'Kokoro ready' });
+    this.#part('voice', { label: natural ? "Computer's voice" : 'Natural voice ready' });
   }
 
   #progress(name, value) {
@@ -101,7 +101,7 @@ class Session {
 
   // --- Answering ---
   #rest() { face.setMood('idle'); face.setViseme('sil'); this.#light({ brain: false, voice: false, lips: false }); }
-  hush() { this.#turn++; this.voice.stop(); this.#brain?.stop(); this.#rest(); }
+  hush() { this.#turn++; face.busy = false; this.voice.stop(); this.#brain?.stop(); this.#rest(); }
 
   async #speak(text, mine) {
     if (mine !== this.#turn) return;
@@ -117,7 +117,7 @@ class Session {
     face.setMood('thinking'); this.#light({ brain: true });
     this.#set({ bubble: 'Hmm…', hint: `You asked: ${input}` });
     const quick = this.tutor.quick(input, NAME, this.state.brain.ready);
-    this.#part('brain', { label: `Used: ${quick ? quick.by : 'Qwen AI'}` });
+    this.#part('brain', { label: `Used: ${quick ? quick.by : 'AI brain'}` });
     if (quick) {
       this.#light({ brain: false });
       this.tutor.remember(input, quick.text);
@@ -136,6 +136,8 @@ class Session {
       if (!outputIsSafe(sentence)) { blocked = true; this.#brain.stop(); sentence = "Let's ask a grown-up about that one. Want to try a quiz instead?"; }
       reply += `${sentence} `; last = this.#speak(sentence, mine);
     };
+    this.#speak(pick(THINKING), mine); // fills the wait, like a person would
+    face.busy = true;
     try {
       await this.#brain.run('think', { messages: this.tutor.messages(input, NAME) }, [], (token) => {
         buffer += token;
@@ -146,6 +148,7 @@ class Session {
       if (/[.!?]["']?\s*$/.test(buffer) || !reply) send(buffer);
       if (!reply) send("I'm not sure about that one. Can you ask it another way?");
     } catch (e) { console.warn(e); send('My brain got muddled. Can you ask again?'); }
+    if (mine === this.#turn) face.busy = false;
     if (mine !== this.#turn) return;
     this.#light({ brain: false });
     if (!blocked) this.tutor.remember(input, reply.trim());

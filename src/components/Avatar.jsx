@@ -28,7 +28,7 @@ const EXPRESSIONS = {
   talking: { ...smile(0.32), browInnerUp: 0.3, ...both('browOuterUp', 0.12) },
   listening: { ...smile(0.45), browInnerUp: 0.4, ...both('browOuterUp', 0.3), ...both('eyeWide', 0.2) },
   thinking: { ...smile(0.15), browOuterUpRight: 0.65, browInnerUp: 0.15, browDownLeft: 0.3, mouthPucker: 0.25, mouthLeft: 0.25 },
-  happy: { ...smile(0.75), ...both('mouthUpperUp', 0.35), ...both('mouthLowerDown', 0.25), jawOpen: 0.12, browInnerUp: 0.35, ...both('browOuterUp', 0.35) },
+  happy: { ...smile(0.5), browInnerUp: 0.35, ...both('browOuterUp', 0.35) },
 };
 const EXPRESSION_SHAPES = [...new Set([...Object.values(EXPRESSIONS).flatMap(Object.keys), ...Object.values(EXTRAS).flat()])];
 

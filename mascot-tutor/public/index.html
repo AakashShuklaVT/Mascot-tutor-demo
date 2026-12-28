@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk with Finn</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/npm/@fontsource-variable/baloo-2@5/index.css">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js",
+  "@met4citizen/headtts": "https://cdn.jsdelivr.net/npm/@met4citizen/headtts@2.0.0/modules/headtts.mjs"
+} }
+</script>
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="Talking character">
+    <canvas id="canvas" aria-hidden="true"></canvas>
+    <div class="top">
+      <div class="pickers" role="group" aria-label="Choose a character">
+        <button data-character="shark" aria-pressed="true">Finn</button>
+        <button data-character="pup" aria-pressed="false">Bun</button>
+      </div>
+      <button id="panelToggle" class="quiet" aria-expanded="false" aria-controls="panel">How it works</button>
+    </div>
+    <p id="bubble" class="bubble" role="status" aria-live="polite">Hi! Press the yellow button to wake me up.</p>
+    <div class="controls">
+      <div id="ideas" class="ideas" hidden>
+        <button>What is 7 plus 5?</button><button>Tell me about sharks</button><button>Quiz me</button><button>Tell me a joke</button>
+      </div>
+      <button id="start" class="start" disabled>Loading Finn…</button>
+      <form id="form" hidden>
+        <button type="button" id="mic" class="mic" disabled aria-label="Talk">
+          <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm7-4a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.9V20H8.500a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.100A7 7 0 0 0 19 11Z"/></svg>
+        </button>
+        <input id="text" maxlength="200" autocomplete="off" placeholder="Type a question" aria-label="Type a question">
+        <button id="send">Ask</button>
+      </form>
+      <p id="hint" class="hint"></p>
+    </div>
+  </section>
+
+  <aside id="panel" class="panel" aria-label="How it works">
+    <h1>How it works</h1>
+    <p>Each step lights up while it runs. Everything happens on this computer.</p>
+    <ol id="steps">
+      <li data-step="ears"><h2>Ears</h2><span class="state">Off</span>
+        <p>Whisper turns your voice into text. The recording is thrown away straight after.</p><progress max="1" value="0" hidden></progress></li>
+      <li data-step="brain"><h2>Brain</h2><span class="state">Built-in answers</span>
+        <p>Rules handle safety and sums first. The optional AI brain, Qwen, answers everything else.</p><progress max="1" value="0" hidden></progress>
+        <button id="loadBrain" disabled>Switch on AI brain (470 MB, once)</button></li>
+      <li data-step="voice"><h2>Voice</h2><span class="state">Off</span>
+        <p>Kokoro turns text into speech. Your computer's own voice fills in until it is ready.</p><progress max="1" value="0" hidden></progress>
+        <button id="swapVoice" hidden>Use the faster computer voice</button></li>
+      <li data-step="lips"><h2>Lip sync</h2><span class="state" id="viseme">sil</span>
+        <p>The voice says which mouth sound is happening now. Each one blends five mouth shapes in the 3D model.</p>
+        <div class="bars" id="bars" aria-hidden="true"></div></li>
+    </ol>
+    <h2 class="try">Try the mouth shapes</h2>
+    <div class="shapes" id="shapes"></div>
+  </aside>
+</main>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

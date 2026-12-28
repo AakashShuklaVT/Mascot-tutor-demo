@@ -1,0 +1,61 @@
+:root { --ink:#0d3b4f; --soft:#46707f; --sea:#7fd6e6; --deep:#1d7f9c; --sun:#ffd23f; --coral:#e8483b; --paper:#fff; --line:#d5e8ed; }
+* { box-sizing:border-box; margin:0; }
+[hidden] { display:none !important; }
+body { font:500 17px/1.4 "Baloo 2 Variable","Trebuchet MS",sans-serif; color:var(--ink); background:var(--sea); }
+main { display:grid; grid-template-columns:minmax(0,1fr) 340px; height:100dvh; }
+button,input { font:inherit; color:inherit; }
+button { border:0; border-radius:14px; background:#fff; padding:8px 16px; font-weight:700; cursor:pointer; }
+button:disabled { cursor:default; opacity:.6; }
+:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+
+.stage { position:relative; overflow:hidden; min-width:0;
+  background:radial-gradient(ellipse 85% 33% at 50% 100%,#f6dfa4 0 98%,transparent 100%),linear-gradient(#c9f2f4,#6fcfe3 75%); }
+#canvas { position:absolute; inset:96px 0 128px; width:100%; height:calc(100% - 224px); display:block; }
+.stage::after { content:none; }
+.top { position:absolute; inset:16px 16px auto; display:flex; justify-content:space-between; z-index:2; }
+.pickers { display:flex; gap:6px; }
+.pickers button[aria-pressed=true] { background:var(--ink); color:#fff; }
+#panelToggle { display:none; }
+.bubble { position:absolute; top:70px; left:50%; translate:-50% 0; width:max-content; max-width:min(620px,calc(100% - 32px));
+  background:#fff; border-radius:22px; padding:12px 22px; font-size:22px; line-height:1.3; font-weight:600; text-align:center; text-wrap:balance; z-index:2; }
+.controls { position:absolute; inset:auto 16px 16px; display:grid; justify-items:center; gap:10px; z-index:2; }
+.ideas { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.ideas button { font-size:16px; padding:6px 14px; }
+.start { background:var(--sun); font-size:24px; padding:14px 34px; border-radius:22px; }
+form { display:flex; align-items:center; gap:10px; width:min(620px,100%); }
+.mic { flex:none; width:68px; height:68px; padding:0; border-radius:50%; background:var(--sun); display:grid; place-items:center; }
+.mic.live { background:var(--coral); color:#fff; box-shadow:0 0 0 calc(var(--level,0)*22px) rgb(232 72 59 / .3); }
+#text { flex:1; min-width:0; height:52px; border:0; border-radius:16px; padding:0 18px; background:#fff; }
+#text::placeholder { color:var(--soft); }
+#send { height:52px; background:var(--ink); color:#fff; }
+.hint { font-size:15px; min-height:21px; text-align:center; font-weight:600; }
+
+.panel { background:var(--paper); padding:22px; overflow:auto; }
+.panel h1 { font-size:25px; line-height:1.1; margin-bottom:6px; }
+.panel p { font-size:15px; color:var(--soft); }
+#steps { list-style:none; padding:0; margin:16px 0; display:grid; gap:4px; }
+#steps li { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:12px; margin:0 -12px; border-radius:14px; transition:background .2s; }
+#steps li > :not(h2):not(.state) { grid-column:1/-1; }
+#steps li.on { background:#fff1b8; }
+#steps li.on p { color:var(--ink); }
+.panel h2 { font-size:18px; line-height:1.3; }
+.state { font-size:14px; font-weight:700; color:var(--deep); }
+.on .state { color:var(--ink); }
+progress { width:100%; height:8px; accent-color:var(--deep); margin-top:6px; }
+#loadBrain, #swapVoice { background:var(--ink); color:#fff; font-size:15px; margin-top:8px; }
+.bars { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:8px; text-align:center; font-size:13px; font-weight:700; }
+.bars i { display:block; height:34px; border-radius:6px; background:linear-gradient(var(--deep),var(--deep)) bottom/100% calc(var(--v,0)*100%) no-repeat var(--line); }
+.shapes { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.shapes button { background:var(--line); font-size:14px; padding:5px 11px; border-radius:10px; }
+
+@media (max-width:860px) {
+  main { display:block; }
+  .stage { height:100dvh; }
+  #panelToggle { display:block; }
+  .panel { position:fixed; inset:auto 0 0; max-height:70dvh; z-index:5; border-radius:22px 22px 0 0; display:none; }
+  .panel.open { display:block; }
+  .bubble { font-size:19px; }
+  .ideas button { font-size:15px; padding:5px 11px; }
+  #canvas { inset:130px 0 180px; height:calc(100% - 310px); }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 await MeshoptDecoder.ready;
-const b = fs.readFileSync(new URL('../public/models/maya.glb', import.meta.url)), n = b.readUInt32LE(12);
+const b = fs.readFileSync(new URL('./maya.glb', import.meta.url)), n = b.readUInt32LE(12);
 const j = JSON.parse(b.toString('utf8', 20, 20 + n)), bin = b.subarray(28 + n), views = {};
 const view = (i) => views[i] ??= (() => {
   const v = j.bufferViews[i], x = v.extensions?.EXT_meshopt_compression;

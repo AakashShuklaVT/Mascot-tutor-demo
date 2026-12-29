@@ -3,7 +3,7 @@ import { face } from './face.js';
 import { Voice } from './voice.js';
 import { Tutor, outputIsSafe, pick, THINKING } from './tutor.js';
 
-export const NAME = 'Maya';
+export const NAME = 'Squishyy';
 const GREETING = `Hi! I'm ${NAME}. What shall we learn today?`;
 
 class Session {
@@ -45,13 +45,14 @@ class Session {
     }
   }
 
-  // Runs as soon as the page opens. Maya cannot start without her voice: she never uses the computer's.
+  // Runs as soon as the page opens. Squishyy cannot start without his voice: he never uses the computer's.
   async loadVoice() {
     if (this.state.voice.progress != null || this.state.voice.ready) return;
     this.#set({ voiceFailed: false }); this.#progress('voice', 0);
     try {
       await this.voice.loadNatural(GREETING, (v) => this.#progress('voice', v));
       this.#part('voice', { label: 'Ready', ready: true, progress: null });
+      this.voice.prepare(this.tutor.likely());
     } catch (e) { console.warn(e); this.#part('voice', { label: 'Could not load', progress: null }); this.#set({ voiceFailed: true }); }
   }
 
@@ -115,7 +116,7 @@ class Session {
       await this.#speak(quick.text, mine);
       if (mine === this.#turn && quick.mood === 'happy') { face.setMood('happy'); await new Promise((r) => setTimeout(r, 1300)); }
     } else await this.#askBrain(input, mine);
-    if (mine === this.#turn) this.#rest();
+    if (mine === this.#turn) { this.#rest(); this.voice.prepare(this.tutor.likely()); }
   }
 
   // Speak each sentence as soon as the AI finishes it, instead of waiting for the whole answer.

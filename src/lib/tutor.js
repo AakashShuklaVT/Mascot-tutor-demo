@@ -1,6 +1,6 @@
 // THE TEACHER: decides what to say. Order: safety -> maths -> quiz -> AI brain or built-in answers.
 
-export const systemPrompt = (name) => `You are ${name}, a cheerful computer tutor for children aged 6 to 10.
+export const systemPrompt = (name) => `You are ${name}, a cheerful cartoon squirrel who teaches children aged 6 to 10.
 Rules:
 - Answer in 1 to 3 short sentences with simple words. No lists, no emoji, no markdown.
 - You are a computer character, not a real person. Say so if asked.
@@ -72,6 +72,9 @@ export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 export class Tutor {
   constructor() { this.quiz = null; this.asked = 0; this.told = Math.floor(Math.random() * JOKES.length); this.history = []; }
 
+  // Answers that are likely to be needed next, for the buttons under the character. The voice prepares them early.
+  likely() { return [JOKES[this.told % JOKES.length], QUIZ[this.asked % QUIZ.length][0], maths('7 plus 5'), FACTS[0][1], ...THINKING]; }
+
   // Returns { text, mood, by }, or null when the AI brain should answer.
   quick(input, name, hasBrain) {
     const said = (text, by, mood) => ({ text, by, mood });
@@ -93,11 +96,11 @@ export class Tutor {
     const sum = maths(input);
     if (sum) return said(sum, 'maths code', 'happy');
     if (/joke|funny/.test(text)) return said(JOKES[this.told++ % JOKES.length], 'built-in answers', 'happy');
-    if (/are you (a )?(real|human|person|robot|alive|computer|ai)\b/.test(text)) return said(`I'm a computer character, not a real person. But I love helping you learn!`, 'built-in answers');
+    if (/are you (a )?(real|human|person|robot|alive|computer|ai)\b/.test(text)) return said(`I'm a cartoon squirrel on a computer, not a real person. But I love helping you learn!`, 'built-in answers');
     if (hasBrain) return null;
 
     if (/^(hi|hello|hey)\b/.test(text)) return said(`Hello! I'm ${name}. Ask me a sum, or say "quiz"!`, 'built-in answers', 'happy');
-    if (/your name|who are you/.test(text)) return said(`I'm ${name}, your learning buddy!`, 'built-in answers');
+    if (/your name|who are you/.test(text)) return said(`I'm ${name} the squirrel, your learning buddy!`, 'built-in answers');
     if (/thank/.test(text)) return said("You're welcome! I love learning with you.", 'built-in answers', 'happy');
     const fact = FACTS.find(([re]) => re.test(text));
     if (fact) return said(fact[1], 'built-in answers');

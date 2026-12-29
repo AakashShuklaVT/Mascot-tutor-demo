@@ -52,6 +52,34 @@ async function stored(url, name) {
   return file;
 }
 
+// His name is said the cute way: "squiiiishyyy". HOLD is how many times longer to hold each of its two vowels.
+const NAME = /squishy+/gi, NAME_SOUNDS = 'skwˈɪʃi', HOLD = { 'ɪ': 2, i: 2.6 };
+
+// Hold part of a sound for longer without changing its pitch: play it in short, overlapping pieces, moving
+// through it slowly, and pick each piece so its waves line up with the one before. Returns the new sound.
+function hold(x, from, to, times) {
+  const size = 480, reach = 130, pieces = [x.slice(0, from)]; // 20 ms pieces; reach covers one wave of the voice
+  const match = (a, near) => {
+    let best = near, top = -Infinity;
+    for (let b = Math.max(0, near - reach); b <= Math.min(x.length - size, near + reach); b++) {
+      let same = 0, power = 1e-6;
+      for (let i = 0; i < size; i += 2) { same += x[a + i] * x[b + i]; power += x[b + i] ** 2; }
+      const score = same / Math.sqrt(power);
+      if (score > top) { top = score; best = b; }
+    }
+    return best;
+  };
+  let at = from; // where the sound would carry on by itself
+  const blend = (next) => { pieces.push(Float32Array.from({ length: size }, (_, i) => x[at + i] + (x[next + i] - x[at + i]) * i / size)); at = next + size; };
+  const count = Math.round((to - from) * times / size) - 1;
+  for (let k = 0; k < count; k++) blend(match(at, Math.round(from + k * size / times)));
+  blend(match(at, to - size));
+  pieces.push(x.slice(at));
+  const out = new Float32Array(pieces.reduce((n, p) => n + p.length, 0));
+  let n = 0; for (const p of pieces) { out.set(p, n); n += p.length; }
+  return out;
+}
+
 const jobs = {
   async load({ voice, model = `${MODEL}kitten_tts_2_nano_en.onnx` }) {
     words = new Language();
@@ -68,10 +96,15 @@ const jobs = {
   },
 
   // Returns the sound, plus when each speech sound happens (in milliseconds) for the lip sync.
-  async speak({ text, speed }) {
-    const { phonemes, metadata } = words.generate(text);
+  async speak({ text, speed, holds = HOLD }) {
+    const { phonemes, metadata } = words.generate(text.replace(NAME, 'Squishy'));
+    const vowels = []; // the two vowels of his name
+    phonemes.forEach((_, i) => { if (phonemes.slice(i, i + 7).join('') === NAME_SOUNDS) vowels.push(i + 4, i + 6); });
     const ids = [0], place = []; // place: which code belongs to each speech sound
-    for (const p of phonemes) { place.push(ids.length); if (codes[p]) ids.push(codes[p]); }
+    phonemes.forEach((p, i) => {
+      place.push(ids.length);
+      for (const c of vowels.includes(i) && p === 'ɪ' ? 'ɪː' : p) if (codes[c]) ids.push(codes[c]);
+    });
     place.push(ids.length); ids.push(END, 0);
     const row = Math.min(ids.length - 1, style.length / 256 - 1) * 256; // the voice differs with sentence length
     const out = await session.run({
@@ -79,9 +112,17 @@ const jobs = {
       style: new ort.Tensor('float32', style.slice(row, row + 256), [1, 256]),
       speed: new ort.Tensor('float32', [speed], [1]),
     });
-    const audio = Float32Array.from(out.waveform.data), lengths = Array.from(out.durations.data, Number);
+    let audio = Float32Array.from(out.waveform.data); const lengths = Array.from(out.durations.data, Number);
     const ms = audio.length / RATE * 1000 / lengths.reduce((a, b) => a + b, 0), starts = [0];
     for (const n of lengths) starts.push(starts.at(-1) + n * ms);
+    for (const v of vowels) {
+      const a = starts[place[v]], b = starts[place[v + 1]], edge = (b - a) * 0.15, before = audio.length;
+      const from = Math.round((a + edge) * RATE / 1000), to = Math.round((b - edge) * RATE / 1000);
+      if (to - from < 700 || to > audio.length - 700) continue; // too short to hold
+      audio = hold(audio, from, to, 1 + (holds[phonemes[v]] - 1) / 0.7);
+      const longer = (audio.length - before) * 1000 / RATE;
+      for (let i = place[v + 1]; i < starts.length; i++) starts[i] += longer; // later sounds, and their mouth shapes, move back
+    }
     const at = (i) => starts[place[i]];
     const vtimes = metadata.vtimes.map(at), ends = metadata.vdurations.map(at);
     return { audio, rate: RATE, phonemes: metadata.phonemes, vtimes, vdurations: ends.map((e, i) => e - vtimes[i]) };

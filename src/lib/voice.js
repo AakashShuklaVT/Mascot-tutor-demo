@@ -2,7 +2,7 @@
 import { makeTrack, mouthSince } from './lipsync.js';
 
 const VOICE = 'serena'; // or 'grace', which is lower and calmer (files in public/voice)
-const SPEED = 0.95, PITCH = 1; // speak slowly and clearly; a higher PITCH sounds more like a cartoon
+const SPEED = 0.83, PITCH = 1.15; // a small cartoon voice. Above 1.2 the words get hard to understand. SPEED x PITCH = talking speed
 const SCREEN_DELAY = 0.025; // seconds a new picture takes to appear on screen
 
 const split = (text) => (text.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) || [text]).map((s) => s.trim());
@@ -19,7 +19,7 @@ function trim(audio) {
 }
 
 export class Voice {
-  premade = new Map(); // sentences whose sound was made in advance
+  premade = new Map(); // sentences whose sound was made in advance, or is being made
   making = Promise.resolve();
 
   constructor(face) {
@@ -31,7 +31,7 @@ export class Voice {
   unlock() { this.ctx ??= new AudioContext(); return this.ctx.resume(); }
 
   // Can run before the first click: it prepares sound without playing any. It makes the greeting
-  // in advance, so Maya can say hello at once. onProgress gets 1 only when all of that is done.
+  // in advance, so Squishyy can say hello at once. onProgress gets 1 only when all of that is done.
   async loadNatural(greeting, onProgress) {
     this.ctx ??= new AudioContext();
     const worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
@@ -65,6 +65,18 @@ export class Voice {
     const raw = room.createBuffer(1, clip.audio.length, clip.rate), player = room.createBufferSource();
     raw.copyToChannel(clip.audio, 0); player.buffer = raw; player.connect(room.destination); player.start();
     return { ...clip, audio: await room.startRendering() };
+  }
+
+  // Make some sentences in advance, while nothing else is going on. A new question stops it.
+  async prepare(texts) {
+    const { turn } = this;
+    for (const text of texts.flatMap(split)) {
+      await this.making;
+      if (turn !== this.turn) return;
+      if (this.premade.has(text)) continue;
+      const sound = this.make(text); this.premade.set(text, sound);
+      await sound.catch(() => this.premade.delete(text));
+    }
   }
 
   // Queue some text. Resolves when it has finished playing. Each sentence is made separately,
@@ -121,7 +133,7 @@ export class Voice {
     });
   }
 
-  // If one sentence could not be made, mouth it silently with the caption. Maya never borrows another voice.
+  // If one sentence could not be made, mouth it silently with the caption. Squishyy never borrows another voice.
   #mime(text) {
     return new Promise((resolve) => {
       const shapes = (text.match(/[a-z0-9']+/gi) ?? []).flatMap((word) => [...guessVisemes(word), 'sil']); let timer;

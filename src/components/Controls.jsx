@@ -22,7 +22,7 @@ function MicButton({ ready, listening }) {
 export default function Controls({ state, loaded }) {
   const [text, setText] = useState('');
   if (!state.started) {
-    // One percentage for everything Maya needs: her voice (90 parts) and her 3D model (10 parts).
+    // One percentage for everything Squishyy needs: his voice (90 parts) and his 3D model (10 parts).
     const { voice, voiceFailed } = state, ready = loaded && voice.ready;
     const percent = Math.min(99, Math.floor((voice.ready ? 1 : voice.progress ?? 0) * 90 + (loaded ? 10 : 0)));
     if (voiceFailed) return (

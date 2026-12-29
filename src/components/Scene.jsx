@@ -57,26 +57,27 @@ function SoftLight() {
   return null;
 }
 
-// Frame her from the chest up, stepping back on narrow phone screens.
+// Frame him from the chest up, stepping back on narrow phone screens.
 function Framing() {
   const camera = useThree((s) => s.camera), size = useThree((s) => s.size);
   useMemo(() => {
     const aspect = size.width / size.height;
-    camera.position.set(0, 1.56, aspect < 0.75 ? 2.1 : 1.75);
+    camera.position.set(0, 1.56, aspect < 0.75 ? 2.6 : 1.75);
     camera.lookAt(0, 1.5, 0); camera.updateProjectionMatrix();
   }, [camera, size]);
   return null;
 }
 
 // The AI brain and the drawing share one graphics chip. While the brain works, draw 30 times a
-// second instead of 60, so the answer comes sooner.
+// second instead of 60, so the answer comes sooner. Fast screens (120 Hz and up) are held back too,
+// because drawing more often takes time away from making the voice.
 function Pace() {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
     let id, last = 0;
     const tick = (now) => {
       id = requestAnimationFrame(tick);
-      if (face.busy && now - last < 29) return;
+      if (now - last < (face.busy ? 29 : 12)) return;
       last = now; invalidate();
     };
     id = requestAnimationFrame(tick);

@@ -22,12 +22,19 @@ function MicButton({ ready, listening }) {
 export default function Controls({ state, loaded }) {
   const [text, setText] = useState('');
   if (!state.started) {
-    const { progress } = state.voice, ready = loaded && state.voiceSettled;
-    const percent = progress > 0 && progress < 1 ? ` ${Math.round(progress * 100)}%` : '';
+    // One percentage for everything Maya needs: her voice (90 parts) and her 3D model (10 parts).
+    const { voice, voiceFailed } = state, ready = loaded && voice.ready;
+    const percent = Math.min(99, Math.floor((voice.ready ? 1 : voice.progress ?? 0) * 90 + (loaded ? 10 : 0)));
+    if (voiceFailed) return (
+      <div className="controls">
+        <button className="start" onClick={() => session.loadVoice()}>Try again</button>
+        <p className="hint" role="alert">{NAME}'s voice could not download. Check the internet connection.</p>
+      </div>
+    );
     return (
       <div className="controls">
         <button className="start" disabled={!ready} onClick={() => session.start()}>
-          {ready ? `Say hello to ${NAME}` : loaded ? `${NAME} is warming up her voice…${percent}` : `Loading ${NAME}…`}
+          {ready ? `Say hello to ${NAME}` : `Loading ${NAME}… ${percent}%`}
         </button>
       </div>
     );

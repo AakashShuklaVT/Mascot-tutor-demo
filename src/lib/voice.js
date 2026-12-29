@@ -23,7 +23,7 @@ export class Voice {
   making = Promise.resolve();
 
   constructor(face) {
-    this.face = face; this.engine = 'browser'; this.turn = 0;
+    this.face = face; this.turn = 0;
     this.chain = Promise.resolve();
   }
 
@@ -31,13 +31,13 @@ export class Voice {
   unlock() { this.ctx ??= new AudioContext(); return this.ctx.resume(); }
 
   // Can run before the first click: it prepares sound without playing any. It makes the greeting
-  // in advance, so Maya can say hello at once.
+  // in advance, so Maya can say hello at once. onProgress gets 1 only when all of that is done.
   async loadNatural(greeting, onProgress) {
     this.ctx ??= new AudioContext();
     const worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
     const waiting = new Map(); let next = 0;
     worker.onmessage = ({ data }) => {
-      if (data.type === 'progress') return onProgress(data.value);
+      if (data.type === 'progress') return onProgress(data.value * 0.9); // the last tenth is starting the model and making the greeting
       const job = waiting.get(data.id); waiting.delete(data.id);
       if (data.type === 'done') job.resolve(data.result); else job.reject(new Error(data.error));
     };
@@ -46,15 +46,15 @@ export class Voice {
     this.run = (job, data) => new Promise((resolve, reject) => {
       const id = ++next; waiting.set(id, { resolve, reject }); worker.postMessage({ job, id, ...data });
     });
-    // Never leave the child waiting forever: if nothing happens for 45 seconds, the backup voice takes over.
-    let limit; const alive = () => { clearTimeout(limit); limit = setTimeout(() => fail('The voice took too long to start'), 45000); };
+    // Never leave the child waiting forever: if nothing happens for 90 seconds, offer to try again.
+    let limit; const alive = () => { clearTimeout(limit); limit = setTimeout(() => fail('The voice took too long to start'), 90000); };
     const progress = onProgress; onProgress = (v) => { alive(); progress(v); };
     alive();
     try {
-      await this.run('load', { voice: `/voice/${VOICE}.bin` }); alive();
-      for (const s of split(greeting)) { this.premade.set(s, await this.make(s)); alive(); }
+      await this.run('load', { voice: `/voice/${VOICE}.bin` }); onProgress(0.94);
+      const parts = split(greeting);
+      for (const [i, s] of parts.entries()) { this.premade.set(s, await this.make(s)); onProgress(0.94 + 0.06 * (i + 1) / parts.length); }
     } catch (e) { worker.terminate(); throw e; } finally { clearTimeout(limit); }
-    this.engine = 'natural';
   }
 
   // Text -> { audio, phonemes, vtimes, vdurations }: the sound, and when each speech sound happens.
@@ -78,26 +78,25 @@ export class Voice {
     const turn = this.turn;
     // Start making the sound now, even if an earlier sentence is still playing.
     // Sentences left over from an old answer are skipped, so a new question never waits for them.
-    const audio = this.engine !== 'natural' ? null : this.making = this.making.then(() => (
-      turn === this.turn ? this.premade.get(text) ?? this.make(text) : null)).catch((e) => { console.warn(e); return null; });
+    const make = () => (turn === this.turn ? this.premade.get(text) ?? this.make(text) : null);
+    const audio = this.making = this.making.then(make).catch(make).catch((e) => { console.warn(e); return null; }); // two tries
     this.chain = this.chain.then(async () => {
       if (turn !== this.turn) return;
       const clip = await audio;
       if (turn !== this.turn) return;
       onStart?.();
-      return clip ? this.#play(clip) : this.#browserSpeak(text);
+      return clip ? this.#play(clip) : this.#mime(text);
     }).catch((e) => console.warn('Voice problem:', e));
   }
 
   stop() {
     this.turn++;
     try { this.source?.stop(); } catch { /* already stopped */ }
-    window.speechSynthesis?.cancel();
-    this.endBrowser?.();
+    this.endMime?.();
     this.face.mouth = null; this.face.setViseme('sil');
   }
 
-  // Natural voice: the mouth follows the sound itself (see lipsync.js).
+  // The mouth follows the sound itself (see lipsync.js).
   #play(clip) {
     return new Promise((resolve) => {
       const { track } = makeTrack(clip), shape = {}, { from, length } = trim(clip.audio);
@@ -122,59 +121,18 @@ export class Voice {
     });
   }
 
-  // Backup voice: built into the computer. It gives no mouth data, so we estimate it from spelling.
-  #browserSpeak(text) {
+  // If one sentence could not be made, mouth it silently with the caption. Maya never borrows another voice.
+  #mime(text) {
     return new Promise((resolve) => {
-      const words = [...text.matchAll(/[a-z0-9']+/gi)].map((m) => ({ at: m.index, shapes: guessVisemes(m[0]) }));
-      const perShape = 82; let timer, limit, done = false;
-      const finish = () => {
-        if (done) return; done = true;
-        clearTimeout(timer); clearTimeout(limit); this.face.setViseme('sil'); resolve();
-      };
-      this.endBrowser = finish;
-      const mouthWord = (n, then) => {
-        clearTimeout(timer); let i = 0;
-        const step = () => {
-          if (done) return;
-          const shapes = words[n]?.shapes || [];
-          if (i < shapes.length) { this.face.setViseme(shapes[i++]); timer = setTimeout(step, perShape); }
-          else { this.face.setViseme('sil'); then?.(); }
-        };
-        step();
-      };
-      const mouthAll = (n = 0) => { if (n < words.length) mouthWord(n, () => { timer = setTimeout(() => mouthAll(n + 1), 45); }); };
-
-      const synth = window.speechSynthesis;
-      // Only offline voices, so nothing is sent to an online speech service.
-      const voice = synth?.getVoices().filter((v) => v.localService && v.lang.startsWith('en'))
-        .sort((a, b) => /zira|female|samantha|susan/i.test(b.name) - /zira|female|samantha|susan/i.test(a.name))[0];
-      const estimate = words.reduce((s, w) => s + w.shapes.length * perShape + 45, 400);
-      // Some browsers block or lack a built-in voice. Then mouth the words along with the caption.
-      let silent = false, started = false;
-      const mime = () => {
-        if (silent || started || done) return;
-        silent = true; clearTimeout(limit); mouthAll(); limit = setTimeout(finish, estimate);
-      };
-      if (!voice) return mime();
-      const speech = new SpeechSynthesisUtterance(text);
-      Object.assign(speech, { voice, pitch: 1.15, rate: 0.95 });
-      let boundaries = false;
-      speech.onstart = () => { if (!silent) { started = true; mouthAll(); } };
-      speech.onboundary = (e) => {
-        if (silent || (e.name && e.name !== 'word')) return;
-        boundaries = true;
-        const n = words.findIndex((w) => w.at >= e.charIndex);
-        if (n >= 0) mouthWord(n);
-      };
-      speech.onend = speech.onerror = () => (started ? finish() : mime());
-      setTimeout(() => { if (!started && !done) { synth.cancel(); mime(); } }, 2500);
-      limit = setTimeout(() => { if (!boundaries) finish(); }, estimate * 2 + 3000);
-      synth.speak(speech);
+      const shapes = (text.match(/[a-z0-9']+/gi) ?? []).flatMap((word) => [...guessVisemes(word), 'sil']); let timer;
+      const finish = this.endMime = () => { clearTimeout(timer); this.face.setViseme('sil'); resolve(); };
+      const step = (i) => { if (i >= shapes.length) return finish(); this.face.setViseme(shapes[i]); timer = setTimeout(step, 82, i + 1); };
+      step(0);
     });
   }
 }
 
-// Rough spelling-to-mouth rules for the backup voice.
+// Rough spelling-to-mouth rules for sentences without sound.
 const RULES = [
   [/^(oo|ew|ue|ui)/, 'U'], [/^(ow|oa|ough|aw|au|ou)/, 'O'], [/^(ee|ea|ie|ey)/, 'I'], [/^(ai|ay|ei)/, 'E'],
   [/^th/, 'TH'], [/^(ch|sh|j|tch)/, 'CH'], [/^(ph|f|v)/, 'FF'], [/^[pbm]+/, 'PP'], [/^(ck|k|c|g|q|x)/, 'kk'],

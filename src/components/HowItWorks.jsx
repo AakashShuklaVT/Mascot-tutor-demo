@@ -40,8 +40,7 @@ export default function HowItWorks({ state, open }) {
           {!brain.ready && brain.progress == null && <button className="action" disabled={!started} onClick={() => session.loadBrain()}>Switch on AI brain (255 MB, once)</button>}
         </Step>
         <Step title="Voice" {...voice} on={active.voice}>
-          <p>Kitten turns text into speech. Your computer's own voice is used only if Kitten cannot load.</p>
-          {voice.ready && <button className="action" onClick={() => session.swapVoice()}>{voice.label === 'Natural voice ready' ? "Use the computer's voice" : 'Use the natural voice'}</button>}
+          <p>Kitten turns text into speech, with the voice that downloads when the page opens.</p>
         </Step>
         <Step title="Lip sync" on={active.lips}>
           <p>The voice says which mouth sound is happening. The model has a blend shape for each one. Press a sound to see it:</p>

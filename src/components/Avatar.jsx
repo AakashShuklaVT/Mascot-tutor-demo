@@ -121,7 +121,7 @@ export default function Avatar({ onReady, ...props }) {
     };
 
     // --- Lip sync ---
-    // The natural voice gives an exact blend for this moment, so use it as it is. The backup
+    // The voice gives an exact blend for this moment, so use it as it is. A silent
     // voice and the test buttons give one sound at a time, so slide towards that instead.
     const exact = face.mouth?.();
     for (const sound in STRENGTH) {

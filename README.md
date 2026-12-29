@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The first visit downloads the voice (about 18 MB) and ears (about 44 MB). The optional AI brain is about 255 MB. The browser keeps them for next time, separately for each web address. Maya waits for her voice before she says hello, so the first visit to a new address takes longer.
+Open http://localhost:5173. The first visit downloads the voice (about 22 MB) and ears (about 44 MB). The optional AI brain is about 255 MB. The browser keeps them for next time, separately for each web address. The percentage on the start button covers Maya's 3D model and everything her voice needs, so the first visit to a new address takes longer. She never uses the computer's own voice.
 
 ## How it works
 
@@ -56,7 +56,7 @@ The skin, teeth, tongue and eyelashes are separate meshes, so each shape has to 
 2. **Choose shapes.** Each speech sound gets a mouth shape. Gliding vowels get two: "my" opens wide, then narrows.
 3. **Blend.** Real lips prepare for the next sound early, so neighbouring shapes overlap. Lips always close for "m", "b" and "p".
 
-The mouth also waits for the speakers' own delay, which matters with Bluetooth headphones. The backup computer voice gives no sound data, so its lip sync is only a guess from spelling.
+The mouth also waits for the speakers' own delay, which matters with Bluetooth headphones. If a sentence's sound cannot be made, she mouths it silently, guessing the shapes from the spelling.
 
 **ARKit shapes** are another standard set, such as `mouthSmileLeft`, `eyeBlinkRight` and `browInnerUp`. They give Maya her smile, blinks, eye movement and listening or thinking faces.
 
@@ -97,7 +97,7 @@ To design your own person for free, use [Blender](https://www.blender.org) with 
 |---|---|
 | Mouth shape for each sound | `CLARITY` in `tools/make-mouth.mjs` changes them all (higher = bigger movements); then run it again. For one sound, edit `mouth.js` |
 | Mouth moves too early or late | `SCREEN_DELAY` in `voice.js` (higher = earlier) |
-| Mouth strength for the backup voice and test buttons | `STRENGTH` in `Avatar.jsx` |
+| Mouth strength for silent sentences and test buttons | `STRENGTH` in `Avatar.jsx` |
 | Smile and other expressions | `EXPRESSIONS` in `Avatar.jsx` |
 | Skin, blush, lip, brow and hair colours | `makeover.js` |
 | Lighting | The four lights in `Scene.jsx` |

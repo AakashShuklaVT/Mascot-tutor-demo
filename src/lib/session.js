@@ -12,7 +12,7 @@ class Session {
   state = {
     started: false, listening: false, bubble: `Hi! Press the yellow button to say hello.`, hint: '',
     ears: { label: 'Off' }, brain: { label: 'Built-in answers' }, voice: { label: 'Off' }, // label, progress, ready
-    voiceSettled: false, // true once we know which voice Maya will use
+    voiceFailed: false, // true if the voice could not load, so the start button offers another try
     active: {}, // which panel steps are lit up
   };
 
@@ -45,16 +45,14 @@ class Session {
     }
   }
 
-  // Runs as soon as the page opens. Maya waits for it, so she has the same voice from her first
-  // word. The computer's own voice is only used if this one cannot load.
+  // Runs as soon as the page opens. Maya cannot start without her voice: she never uses the computer's.
   async loadVoice() {
-    if (this.state.voice.progress != null || this.state.voiceSettled) return;
-    this.#progress('voice', 0);
+    if (this.state.voice.progress != null || this.state.voice.ready) return;
+    this.#set({ voiceFailed: false }); this.#progress('voice', 0);
     try {
       await this.voice.loadNatural(GREETING, (v) => this.#progress('voice', v));
-      this.#part('voice', { label: 'Natural voice ready', ready: true, progress: null });
-    } catch (e) { console.warn(e); this.#part('voice', { label: "Computer's voice", progress: null }); }
-    this.#set({ voiceSettled: true });
+      this.#part('voice', { label: 'Ready', ready: true, progress: null });
+    } catch (e) { console.warn(e); this.#part('voice', { label: 'Could not load', progress: null }); this.#set({ voiceFailed: true }); }
   }
 
   async loadBrain() {
@@ -64,13 +62,6 @@ class Session {
       await this.#brain.run('loadBrain', { warmUp: this.tutor.messages('Hello!', NAME) });
       this.#part('brain', { label: 'AI brain ready', ready: true, progress: null });
     } catch (e) { console.warn(e); this.#part('brain', { label: 'AI could not load', progress: null }); this.#set({ hint: e.message }); }
-  }
-
-  swapVoice() {
-    this.hush();
-    const natural = this.voice.engine === 'natural';
-    this.voice.engine = natural ? 'browser' : 'natural';
-    this.#part('voice', { label: natural ? "Computer's voice" : 'Natural voice ready' });
   }
 
   #progress(name, value) {

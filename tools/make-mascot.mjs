@@ -1,6 +1,9 @@
 // Prepares the squirrel for the app: node tools/make-mascot.mjs MrSquirrel.vrm out.glb   (see README.md)
-// It keeps the face shapes we use under simple names, and adds two that the original does not have:
+// It keeps the face shapes we use under simple names, and adds some that the original does not have:
 //   round           narrows the lips and pushes them out, for "oo" and "w"
+//   wide            stretches the lips sideways, for "ee" and "s"
+//   bite            tucks the lower lip under the top teeth, for "f" and "v"
+//   press           squeezes the lips together, for "m", "b" and "p"
 //   browUp/browDown the eyebrow half of its "sorrow" and "angry" faces, so brows can move during speech
 import fs from 'node:fs';
 
@@ -24,15 +27,28 @@ const old = Object.fromEntries((mesh.extras?.targetNames ?? part.extras.targetNa
 const masked = (target, keep) => Object.fromEntries(Object.entries(target).map(([kind, index]) => [kind, write(read(index).map((v, i) => v * keep(place[i - (i % 3) + 1])))]));
 const brows = (y) => smooth(y, 0.455, 0.485), mouth = (y) => 1 - brows(y); // heights in the original model
 
-const MOUTH_Y = 0.405, round = new Float32Array(place.length);
+const MOUTH_Y = 0.405, [round, wide, bite, press] = [1, 2, 3, 4].map(() => new Float32Array(place.length));
+const skin = new Set(), open = read(old.A.POSITION); // the skin's points, and how "A" moves each: up = upper lip, down = lower lip
+{
+  const a = gltf.accessors[part.indices], v = gltf.bufferViews[a.bufferView], at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  for (let i = 0; i < a.count; i++) skin.add(a.componentType === 5125 ? bin[0].readUInt32LE(at + i * 4) : bin[0].readUInt16LE(at + i * 2));
+}
 for (let i = 0; i < place.length; i += 3) {
   const [x, y, z] = place.subarray(i, i + 3); if (z > -0.04) continue; // the face points towards -z
   const near = (1 - smooth(Math.abs(x), 0.045, 0.105)) * (1 - smooth(Math.abs(y - MOUTH_Y), 0.045, 0.075));
   round[i] = -x * 0.45 * near; round[i + 2] = -0.014 * near;
+  wide[i] = x * 0.22 * near; wide[i + 2] = 0.004 * near;
+  if (skin.has(i / 3)) {
+    const lower = Math.min(1, Math.max(0, -open[i + 1] / 0.03)), upper = y > 0.46 ? 0 : Math.min(1, Math.max(0, open[i + 1] / 0.019));
+    bite[i + 1] = 0.009 * upper + 0.002 * lower; bite[i + 2] = 0.011 * lower;
+    press[i + 1] = 0.003 * lower - 0.003 * upper; press[i + 2] = 0.004 * (lower + upper);
+  } else if (y < 0.41) { bite[i + 1] = -0.006; bite[i + 2] = 0.016; press[i + 2] = 0.006; } // keep the bottom teeth behind the lip
+  else press[i + 2] = 0.006;
 }
 const still = write(new Float32Array(place.length));
 const shapes = {
-  A: old.A, E: old.E, I: old.I, O: old.O, U: old.U, round: { POSITION: write(round), NORMAL: still },
+  A: old.A, E: old.E, I: old.I, O: old.O, U: old.U, 
+  ...Object.fromEntries(Object.entries({ round, wide, bite, press }).map(([name, moves]) => [name, { POSITION: write(moves), NORMAL: still }])),
   smile: masked(old.Happy, mouth), grin: masked(old.Joy, mouth), browUp: masked(old.Sorrow, brows), browDown: masked(old.Angry, brows),
   blinkLeft: old.Blink_L, blinkRight: old.Blink_R,
 };

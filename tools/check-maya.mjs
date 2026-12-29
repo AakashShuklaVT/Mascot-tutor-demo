@@ -2,7 +2,7 @@
 import { mouthAt, makeTrack } from '../src/lib/lipsync.js';
 import { SHAPES } from './maya-face.mjs';
 import { read } from './match.mjs';
-const EXTRAS = { jaw: ['jawOpen'], pucker: ['mouthPucker'], close: ['mouthClose'] };
+const EXTRAS = { jaw: ['jawOpen'], pucker: ['mouthPucker'], close: ['mouthClose'], tongueOut: [], tongueUp: [] };
 const feature = (m, d) => Object.entries(m).reduce((s, [k, v]) => s + v * (EXTRAS[k] ?? [`viseme_${k}`]).reduce((a, n) => a + SHAPES[n][d], 0), 0);
 let shut = 0, all = 0, most = 0, strange = 0; const gaps = [], opens = [], worst = [];
 for (let i = 0; i < 20; i++) {

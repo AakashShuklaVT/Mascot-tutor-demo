@@ -10,13 +10,25 @@ const { damp } = THREE.MathUtils;
 
 // The voice reports mouth sounds measured from a real person (see mouth.js). This turns each one into
 // the squirrel's own shapes. Numbers are above 1 because cartoon mouths move more than real ones.
-// PP ("m", "b", "p") has none: his lips are closed when no shape is on.
+// A, E, I, O, U open the mouth. round, wide, bite (teeth on the lower lip) and press (lips squeezed shut)
+// shape the lips. tongueOut and tongueUp move his tongue.
 const MOUTH = {
-  aa: { A: 3 }, E: { E: 1.7 }, I: { I: 1.7 }, O: { O: 1.5, round: 1 }, U: { U: 1, round: 1.5 }, PP: {},
-  FF: { I: 0.3 }, TH: { I: 0.7, A: 0.15 }, DD: { I: 1.1 }, kk: { E: 0.9 }, CH: { U: 0.9, round: 1.1 },
-  SS: { I: 0.9 }, nn: { I: 1.1 }, RR: { U: 0.8, round: 0.8 }, jaw: { A: 1.1 }, pucker: { round: 0.25 },
+  aa: { A: 3.2 }, E: { E: 1.8, wide: 0.4 }, I: { E: 1, wide: 2.2 }, O: { O: 1.6, round: 1.6 }, U: { U: 0.85, round: 1.8 },
+  PP: { press: 1 }, FF: { bite: 1.05 }, TH: { I: 0.9, tongueOut: 1.7 }, DD: { I: 0.7, E: 0.2, wide: 0.5, tongueUp: 1 }, kk: { E: 1 },
+  CH: { I: 0.7, round: 1.3 }, SS: { E: 0.45, wide: 1.3 }, nn: { I: 1, tongueUp: 2 }, RR: { U: 0.8, round: 1.2 }, jaw: { A: 1.1 },
+  tongueOut: { tongueOut: 1 }, tongueUp: { tongueUp: 1 },
 };
-const MOUTH_SHAPES = ['A', 'E', 'I', 'O', 'U', 'round'];
+const OPENING = ['A', 'E', 'I', 'O', 'U'], MOUTH_SHAPES = [...OPENING, 'round', 'wide', 'bite', 'press', 'tongueOut', 'tongueUp'];
+
+// The model has no tongue, so give him one: a soft pink shape that sits in his head, hidden until a sound needs it.
+function addTongue(scene) {
+  const head = scene.getObjectByName('Head'), holder = new THREE.Group();
+  scene.updateWorldMatrix(true, true);
+  head.matrixWorld.clone().invert().multiply(scene.matrixWorld).decompose(holder.position, holder.quaternion, holder.scale);
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ color: '#d9707a', roughness: 0.6 }));
+  tongue.name = 'Tongue'; tongue.visible = false; holder.add(tongue); head.add(holder);
+  return tongue;
+}
 
 // How strongly the "Lip sync" test buttons and silent sentences use each sound.
 const STRENGTH = {
@@ -74,9 +86,9 @@ const q = new THREE.Quaternion(), p = new THREE.Quaternion(), e = new THREE.Eule
 
 export default function Avatar({ onReady, ...props }) {
   const { scene } = useGLTF(MODEL);
-  const live = useRef({ look: { x: 0, y: 0 }, blinkAt: 2, blink: 0, glanceAt: 1, glance: { x: 0, y: 0 }, values: {}, brow: 0, browAt: 0, wasOpen: 0, tail: 0 });
+  const live = useRef({ look: { x: 0, y: 0 }, blinkAt: 2, blink: 0, glanceAt: 1, glance: { x: 0, y: 0 }, values: {}, tongueOut: 0, tongueUp: 0, brow: 0, browAt: 0, wasOpen: 0, tail: 0 });
 
-  const { poser, meshes } = useMemo(() => {
+  const { poser, meshes, tongue } = useMemo(() => {
     const meshes = [];
     scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -90,10 +102,11 @@ export default function Avatar({ onReady, ...props }) {
         poser.aim(`${side}Arm`, `${side}ForeArm`, [s * 0.8, -1, 0.15]);
         poser.aim(`${side}ForeArm`, `${side}Hand`, [s * 0.35, -1, 0.45]);
       }
+      scene.userData.tongue = addTongue(scene);
       poser.remember();
       scene.userData.poser = poser;
     }
-    return { poser, meshes };
+    return { poser, meshes, tongue: scene.userData.tongue };
   }, [scene]);
 
   useEffect(() => { onReady?.(); }, [onReady]);
@@ -119,16 +132,27 @@ export default function Avatar({ onReady, ...props }) {
     const shapes = Object.fromEntries(MOUTH_SHAPES.map((name) => [name, 0]));
     for (const sound in MOUTH) for (const shape in MOUTH[sound]) shapes[shape] += (sounds[sound] ?? 0) * MOUTH[sound][shape];
     // Never open wider than the widest shape, and always shut the lips for "m", "b" and "p".
-    const total = shapes.A + shapes.E + shapes.I + shapes.O + shapes.U, limit = (1 - Math.min(1, sounds.PP ?? 0)) / Math.max(1, total);
-    for (const name of MOUTH_SHAPES) setShape(name, name === 'round' ? Math.min(1, shapes.round) : shapes[name] * limit, speed);
-    const open = Math.min(1, total) * (1 - Math.min(1, sounds.PP ?? 0)); // how open his mouth is
+    for (const name of MOUTH_SHAPES) if (!OPENING.includes(name)) shapes[name] = Math.min(1, shapes[name]);
+    const total = OPENING.reduce((sum, name) => sum + shapes[name], 0), parted = 1 - shapes.press;
+    const limit = parted * (1 - 0.8 * shapes.bite) / Math.max(1, total);
+    for (const name of OPENING) setShape(name, shapes[name] * limit, speed);
+    for (const name of ['round', 'bite', 'press']) setShape(name, shapes[name], speed);
+    setShape('wide', shapes.wide * parted * (1 - shapes.round), speed);
+    const open = Math.min(1, total) * parted * (1 - 0.8 * shapes.bite); // how open his mouth is
+
+    // The tongue comes forward between the teeth for "th", and lifts behind them for "l", "n", "t" and "d".
+    const out = s.tongueOut = damp(s.tongueOut, shapes.tongueOut * parted, Math.min(speed, 40), dt);
+    const up = s.tongueUp = damp(s.tongueUp, shapes.tongueUp * parted, Math.min(speed, 40), dt);
+    tongue.visible = Math.max(out, up) > 0.08 && open > 0.12;
+    tongue.position.set(0, 1.462 + 0.008 * up + 0.006 * out, 0.150 + 0.026 * out + 0.004 * up);
+    tongue.rotation.x = -0.45 * up; tongue.scale.set(0.03, 0.009, 0.034);
 
     // --- Expression ---
     // Raise the eyebrows on important words. Do it as he opens up on a strong vowel.
     if (talking && open > 0.55 && s.wasOpen <= 0.55 && t > s.browAt) { s.brow = 0.75; s.browAt = t + 1 + Math.random() * 1.6; }
     s.wasOpen = open; s.brow = damp(s.brow, 0, 3.5, dt);
     const look = EXPRESSIONS[mood] ?? EXPRESSIONS.idle;
-    setShape('smile', look.smile * (1 - 0.7 * open) * (1 - 0.8 * Math.min(1, shapes.round)), 14); // a smile spoils rounded sounds
+    setShape('smile', look.smile * (1 - 0.7 * open) * (1 - 0.8 * shapes.round) * (1 - 0.6 * Math.max(shapes.press, shapes.bite)), 14); // a big smile spoils round and closed lips
     setShape('browUp', Math.min(1, look.browUp + s.brow), 12);
 
     // --- Eyes: his pupils are painted on, so he looks around by turning his head ---

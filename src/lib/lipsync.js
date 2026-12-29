@@ -97,7 +97,10 @@ export function align({ audio, phonemes, vtimes, vdurations }, use = { loud: 1, 
 // "Firm" = how strongly a sound resists its neighbours: lips MUST close for "m", while the
 // tongue sounds "t" and "k" mostly keep the shape of the vowel nearby.
 const VOWEL = 1, FIRM = 14, WEAK = 0.3;
-const firmness = (p) => (/[pbmfvw]/.test(p) ? FIRM : /[ʃʒʧʤθð]/.test(p) ? 2 : /[tdɾnlkɡŋ]/.test(p) ? WEAK : VOWEL);
+const firmness = (p) => (/[pbmfvw]/.test(p) ? FIRM : /[ʃʒʧʤ]/.test(p) ? 2 : /[θð]/.test(p) ? 4 : /[tdɾnlkɡŋ]/.test(p) ? WEAK : VOWEL);
+
+// The tongue moves separately from the lips: "l" lifts it while the lips keep the shape of the vowel nearby.
+const tongueFor = (p) => (p === 'sil' ? null : /[θð]/.test(p) ? { tongueOut: 1 } : /[ln]/.test(p) ? { tongueUp: 1 } : /[tdɾ]/.test(p) ? { tongueUp: 0.5 } : null);
 
 export function makeTrack(clip) {
   const { sounds, loud, offset } = align(clip), track = [];
@@ -110,7 +113,7 @@ export function makeTrack(clip) {
     const size = kindOf(s.sound) === 'vowel' ? Math.max(0.7, Math.min(1.15, level(s) / usual)) : 1;
     const middle = s.start + (s.end - s.start) * 0.55;
     shapes.forEach((shape, i) => track.push({
-      shape, size, firm,
+      shape, size, firm, tongue: tongueFor(s.sound),
       start: i ? middle : s.start, end: shapes.length > 1 && !i ? middle : s.end,
     }));
   }
@@ -118,8 +121,8 @@ export function makeTrack(clip) {
 }
 
 // STEP 3. The shape of the mouth at one moment. Each sound pulls on the mouth while it lasts and
-// fades out over the 90 ms either side; firm sounds pull harder, but for less time. The result is the weighted average.
-const FADE = 90, FIRM_FADE = 35;
+// fades out over the 70 ms either side; firm sounds pull harder, but for less time. The result is the weighted average.
+const FADE = 70, FIRM_FADE = 35, TONGUE_FADE = 60;
 export function mouthAt(track, ms, out = {}) {
   for (const k in out) out[k] = 0;
   let total = 0;
@@ -132,6 +135,10 @@ export function mouthAt(track, ms, out = {}) {
     for (const k in s.shape) out[k] = (out[k] || 0) + pull * s.shape[k] * s.size;
   }
   if (total) for (const k in out) out[k] = Math.min(1, out[k] / total);
+  for (const s of track) {
+    const away = Math.max(s.start - ms, ms - s.end, 0);
+    if (s.tongue && away < TONGUE_FADE) for (const k in s.tongue) out[k] = Math.max(out[k] || 0, s.tongue[k] * (0.5 + 0.5 * Math.cos((away / TONGUE_FADE) * Math.PI)));
+  }
   return out;
 }
 

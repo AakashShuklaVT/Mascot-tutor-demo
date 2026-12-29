@@ -57,7 +57,7 @@ The skin, teeth, tongue and eyelashes are separate meshes, so each shape has to 
 
 The mouth also waits for the speakers' own delay, which matters with Bluetooth headphones. If a sentence's sound cannot be made, he mouths it silently, guessing the shapes from the spelling.
 
-**From a real mouth to a cartoon one.** The squirrel has its own, simpler shapes: `A`, `E`, `I`, `O`, `U` and `round`. `MOUTH` in `Avatar.jsx` turns each measured mouth sound into those and makes it bigger, because cartoon mouths move more. Its lips are closed when every shape is off, so "m", "b" and "p" always shut them. Other shapes give it a smile, blinks and moving eyebrows.
+**From a real mouth to a cartoon one.** The squirrel has its own, simpler shapes: `A`, `E`, `I`, `O` and `U` open the mouth. We added `round` ("oo"), `wide` ("ee"), `bite` (teeth on the lip, "f") and `press` (lips squeezed shut, "m"). `MOUTH` in `Avatar.jsx` turns each measured mouth sound into those and makes it bigger, because cartoon mouths move more. He also has a small tongue, made in `Avatar.jsx`, for "th", "l" and "n". It has its own timing in `lipsync.js`, because a tongue moves separately from the lips. Other shapes give it a smile, blinks and moving eyebrows.
 
 **The skeleton** moves the body. `Poser` in `Avatar.jsx` lowers the arms from the model's stiff default pose, then adds breathing, nodding, hand gestures, a wave and a wagging tail.
 
@@ -74,7 +74,7 @@ The scores are for sentences left out of the learning. Phones can save sound lat
 
 ## The model
 
-`public/models/squirrel.glb` is "Mr Squirrel" from the 100Avatars series by Polygonal Mind, listed in [Open Source Avatars](https://github.com/ToxSam/open-source-avatars). Its licence is **CC0** (public domain), so commercial use is allowed. `tools/make-mascot.mjs` adds a rounded-lips shape and separate eyebrow shapes, then the second command compresses it from 7 MB to 0.2 MB:
+`public/models/squirrel.glb` is "Mr Squirrel" from the 100Avatars series by Polygonal Mind, listed in [Open Source Avatars](https://github.com/ToxSam/open-source-avatars). Its licence is **CC0** (public domain), so commercial use is allowed. `tools/make-mascot.mjs` adds the extra lip shapes and separate eyebrow shapes, then the second command compresses it from 7 MB to 0.2 MB:
 
 ```
 node tools/make-mascot.mjs MrSquirrel.vrm raw.glb
